@@ -511,17 +511,36 @@ function setupSerial(win: BrowserWindow) {
     pendingSerialChoice = null;
     answer?.(typeof portId === 'string' ? portId : '');
   });
-  win.webContents.session.on('select-serial-port', (event, portList, _wc, callback) => {
-    event.preventDefault();
-    cancelSerialChoice();
-    pendingSerialChoice = callback;
-    const ports = portList.map((p) => ({
+  // The open prompt's ports, kept so a device plugged in or out while it's open updates the page's list.
+  let choicePorts: Electron.SerialPort[] = [];
+  const sendChoices = () => {
+    if (win.isDestroyed()) return;
+    const ports = choicePorts.map((p) => ({
       portId: p.portId,
       label: [p.displayName || p.portName, p.portName && p.displayName ? `(${p.portName})` : '']
         .filter(Boolean)
         .join(' '),
     }));
     win.webContents.send('serial:choose-port', ports);
+  };
+  const session = win.webContents.session;
+  session.on('select-serial-port', (event, portList, _wc, callback) => {
+    event.preventDefault();
+    cancelSerialChoice();
+    pendingSerialChoice = callback;
+    choicePorts = [...portList];
+    sendChoices();
+  });
+  // Electron reports these while a select-serial-port prompt is open; after it's answered they're ignored.
+  session.on('serial-port-added', (_event, port) => {
+    if (!pendingSerialChoice || choicePorts.some((p) => p.portId === port.portId)) return;
+    choicePorts = [...choicePorts, port];
+    sendChoices();
+  });
+  session.on('serial-port-removed', (_event, port) => {
+    if (!pendingSerialChoice) return;
+    choicePorts = choicePorts.filter((p) => p.portId !== port.portId);
+    sendChoices();
   });
 }
 

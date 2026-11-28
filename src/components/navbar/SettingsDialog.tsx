@@ -569,8 +569,9 @@ export const SettingsDialog: React.FC<Props> = ({
       .list()
       .then((ports) => {
         setSerialPorts(ports);
-        // Nothing chosen yet, or the chosen port is gone: the first one listed (a USB device before built-in UARTs).
-        setSerialPortName((cur) => (ports.some((p) => p.path === cur) ? cur : (ports[0]?.path ?? '')));
+        // Nothing chosen yet: the first one listed (a USB device before built-in UARTs). A chosen port that's gone
+        // stays chosen, shown as not plugged in, rather than quietly becoming another port.
+        setSerialPortName((cur) => cur || (ports[0]?.path ?? ''));
       })
       .catch((e: unknown) => {
         // The ports couldn't be listed (the serial module didn't load, or the system's listing failed): say so,
@@ -584,9 +585,15 @@ export const SettingsDialog: React.FC<Props> = ({
       });
   };
   useEffect(() => {
-    if (open && desktop && inputLinkKind === 'serial') refreshSerialPorts();
+    if (!open || !desktop || inputLinkKind !== 'serial') return;
+    refreshSerialPorts();
+    // Hot-plug: listed again every 2 s while the list shows (nothing tells the page a device came or went), not while
+    // connected, when the port can't be changed.
+    if (status === 'connected') return;
+    const timer = setInterval(refreshSerialPorts, 2000);
+    return () => clearInterval(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, desktop, inputLinkKind]);
+  }, [open, desktop, inputLinkKind, status]);
   const [serialPickerNotice, setSerialPickerNotice] = useState<string | null>(null);
   // Kept as typed (an empty field stays empty, not 0); checked when the settings are applied.
   const [inputGcsSysId, setInputGcsSysId] = useState(String(gcsSystemId));
