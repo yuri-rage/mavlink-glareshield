@@ -1,6 +1,6 @@
 // The desktop app's serial port picker. A browser shows its own when the page asks for a serial device
 // (navigator.serial.requestPort); Electron has none, so the main process (desktop/main.ts) hands the list here and
-// the choice goes back. Rendered only in the desktop app.
+// the choice goes back; a device plugged in or out while it's open updates the list. Rendered only in the desktop app.
 
 import React, { useEffect, useState } from 'react';
 
@@ -34,7 +34,7 @@ export const SerialPortPicker: React.FC = () => {
       <div className="space-y-3">
         {ports && ports.length === 0 ? (
           <p className="rounded-lg border border-zinc-800 bg-zinc-900 p-3 text-xs text-zinc-400">
-            No serial ports found. Plug the radio or flight controller in, then Connect again. On Linux, your user may
+            No serial ports found. Plug the radio or flight controller in: it shows up here. On Linux, your user may
             need to be in the <code className="text-sky-400">dialout</code> (or <code>uucp</code>) group.
           </p>
         ) : (
