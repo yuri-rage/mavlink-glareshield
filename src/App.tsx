@@ -50,16 +50,19 @@ export const App: React.FC = () => {
   const [isAddWidgetOpen, setIsAddWidgetOpen] = useState(false);
   const [isWidgetCreatorOpen, setIsWidgetCreatorOpen] = useState(false);
   const [editingCustomWidget, setEditingCustomWidget] = useState<CustomWidgetDefinition | null>(null);
+  // A composite's panel to open the editor on (from a tile's menu).
+  const [editingPanel, setEditingPanel] = useState<number | null>(null);
   const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
   const rebindEditing = useRebindStore((s) => s.editing !== null);
   const tileMenuOpen = useRebindStore((s) => s.menu !== null);
   // The tile menu and the rebind dialog can open the full widget editor.
   useEffect(() => {
     useRebindStore.setState({
-      openEditor: (widgetId) => {
+      openEditor: (widgetId, panelIndex) => {
         const cw = useDashboardStore.getState().profile.customWidgets.find((w) => w.id === widgetId);
         if (!cw) return;
         setEditingCustomWidget(cw);
+        setEditingPanel(panelIndex ?? null);
         setIsWidgetCreatorOpen(true);
       },
     });
@@ -147,8 +150,10 @@ export const App: React.FC = () => {
             onClose={() => {
               setIsWidgetCreatorOpen(false);
               setEditingCustomWidget(null);
+              setEditingPanel(null);
             }}
             initialWidget={editingCustomWidget}
+            initialPanel={editingPanel}
           />
         )}
 
