@@ -11,10 +11,12 @@ import { isDesktop } from './desktop/api';
 import { useAudioAlertListener } from './lib/audioAlerts';
 import { acceptPairingLink } from './lib/pairing';
 import { useRebindStore } from './lib/tileRebind';
+import { useProfileAutoSwitch } from './lib/useProfileAutoSwitch';
 import { askConfirm } from './store/confirmStore';
 import { useConnectionStore } from './store/connectionStore';
 import { useDashboardStore } from './store/dashboardStore';
 import { useLayoutStore } from './store/layoutStore';
+import { closeProfileManager, openProfileManager, useProfileUi } from './store/profileUiStore';
 import { CustomWidgetDefinition } from './types/widget';
 
 // Editor modals load when first opened.
@@ -52,7 +54,10 @@ export const App: React.FC = () => {
   const [editingCustomWidget, setEditingCustomWidget] = useState<CustomWidgetDefinition | null>(null);
   // A composite's panel to open the editor on (from a tile's menu).
   const [editingPanel, setEditingPanel] = useState<number | null>(null);
-  const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
+  // Profiles & Backup: opened from the Edit toolbar and the header's profile menu (profileUiStore).
+  const isProfileModalOpen = useProfileUi((s) => s.managerOpen);
+  // A profile linked to the selected vehicle is switched to when that vehicle changes.
+  useProfileAutoSwitch();
   const rebindEditing = useRebindStore((s) => s.editing !== null);
   const tileMenuOpen = useRebindStore((s) => s.menu !== null);
   // The tile menu and the rebind dialog can open the full widget editor.
@@ -111,10 +116,7 @@ export const App: React.FC = () => {
       {isDesktop() && <TitleBar />}
 
       {/* Edit Mode Toolbar (populates just below the top bar when edit mode is active) */}
-      <EditToolbar
-        onOpenWidgetModal={() => setIsAddWidgetOpen(true)}
-        onOpenProfileModal={() => setIsProfileModalOpen(true)}
-      />
+      <EditToolbar onOpenWidgetModal={() => setIsAddWidgetOpen(true)} onOpenProfileModal={openProfileManager} />
 
       {/* Main Responsive Dashboard Area */}
       <main className="flex min-h-0 flex-1 flex-col">
@@ -157,7 +159,7 @@ export const App: React.FC = () => {
           />
         )}
 
-        {isProfileModalOpen && <ProfileManagerModal isOpen onClose={() => setIsProfileModalOpen(false)} />}
+        {isProfileModalOpen && <ProfileManagerModal isOpen onClose={closeProfileManager} />}
         {rebindEditing && <RebindDialog />}
         {tileMenuOpen && <TileContextMenu />}
       </Suspense>

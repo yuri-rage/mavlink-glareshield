@@ -8,6 +8,7 @@ import { parseProfileImport, useDashboardStore } from '../../store/dashboardStor
 import { DashboardProfile } from '../../types/widget';
 import { Button } from '../ui/button';
 import { Modal } from '../ui/modal';
+import { ProfileLibrarySection } from './ProfileLibrarySection';
 
 interface ProfileManagerModalProps {
   isOpen: boolean;
@@ -15,7 +16,7 @@ interface ProfileManagerModalProps {
 }
 
 export const ProfileManagerModal: React.FC<ProfileManagerModalProps> = ({ isOpen, onClose }) => {
-  const { profile, exportProfileJson, importProfileJson, resetToDefaults } = useDashboardStore();
+  const { profile, exportProfileJson, importProfileJson, importProfileAsNew, resetToDefaults } = useDashboardStore();
   const [jsonText, setJsonText] = useState('');
   const [copied, setCopied] = useState(false);
   const [importStatus, setImportStatus] = useState<string | null>(null);
@@ -77,9 +78,11 @@ export const ProfileManagerModal: React.FC<ProfileManagerModalProps> = ({ isOpen
     }
   };
 
-  const confirmApplyProfile = () => {
+  // Replaces the profile in use, or (asNew) is added beside it and switched to.
+  const confirmApplyProfile = (asNew = false) => {
     if (!pendingProfile) return;
-    const success = importProfileJson(JSON.stringify(pendingProfile));
+    const json = JSON.stringify(pendingProfile);
+    const success = asNew ? importProfileAsNew(json) : importProfileJson(json);
     if (success) {
       setImportStatus('Profile imported successfully!');
       setTimeout(() => {
@@ -109,13 +112,15 @@ export const ProfileManagerModal: React.FC<ProfileManagerModalProps> = ({ isOpen
       isOpen={isOpen}
       onClose={onClose}
       title="Profiles & Backup"
-      description="Save this dashboard (its tabs, widgets and layouts) to a file, or load one."
+      description="Dashboards (tabs, widgets and layouts) kept in this browser to switch between, and saved to or loaded from a file."
     >
       <div className="space-y-4">
+        <ProfileLibrarySection />
+
         {/* Export / Download Section */}
         <div className="space-y-2 rounded-xl border border-zinc-800 bg-zinc-900/60 p-3">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-bold uppercase tracking-wider text-zinc-300">Export Active Profile</span>
+            <span className="text-xs font-bold uppercase tracking-wider text-zinc-300">Export “{profile.name}”</span>
             <span className="font-mono text-[10px] text-zinc-500">
               {profile.tabs.length} tabs • {profile.customWidgets.length} custom widgets
             </span>
@@ -198,10 +203,19 @@ export const ProfileManagerModal: React.FC<ProfileManagerModalProps> = ({ isOpen
               <Button
                 variant="default"
                 size="sm"
-                onClick={confirmApplyProfile}
+                onClick={() => confirmApplyProfile(true)}
                 className="flex-1 bg-emerald-600 font-bold text-white hover:bg-emerald-700"
               >
-                Confirm & Apply Profile
+                Add as a new profile
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => confirmApplyProfile(false)}
+                className="border-zinc-700 text-zinc-200"
+                title={`Replaces “${profile.name}” with the imported dashboard`}
+              >
+                Replace “{profile.name}”
               </Button>
               <Button variant="outline" size="sm" onClick={() => setPendingProfile(null)} className="text-zinc-400">
                 Cancel
