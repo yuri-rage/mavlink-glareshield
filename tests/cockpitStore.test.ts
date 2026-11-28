@@ -27,7 +27,7 @@ loadFixture();
 const hud = () => st().profile.tabs.find((t) => t.id === 'tab-flight')!;
 st().setActiveTab('tab-flight');
 
-// The app's default (Ground Station): Flight, Map and Tuning, all Cockpit; Flight with wide and compact layouts,
+// The app's default (Glareshield Default): Flight, Map and Tuning, all Cockpit; Flight with wide and compact layouts,
 // Tuning with a compact one; every layout clean as written, its widgets on the tab, and each fitting the room it's
 // for (minimum sizes against a 1366x768 laptop's panes for the compact layouts). Then the tests' own fixture.
 {

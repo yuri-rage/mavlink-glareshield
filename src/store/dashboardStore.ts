@@ -36,7 +36,7 @@ import { sanitizeWidgetDefinition } from '../lib/widgetValidation';
 import { CockpitLayout, CustomWidgetDefinition, DashboardProfile, DashboardTab, PlacedWidget } from '../types/widget';
 
 /**
- * The default dashboard, "Ground Station": three Cockpit tabs and a Flow tab. Familiar to Mission Planner users (HUD
+ * The default dashboard, "Glareshield Default": three Cockpit tabs and a Flow tab. Familiar to Mission Planner users (HUD
  * top left, the map filling the right), built on what Glareshield adds: values that warn, health bars, charts, curated
  * parameter lists, and layouts for ultrawide screens, laptops and phones.
  * - Flight: Arm & Modes pinned on top; the HUD over Vitals (battery, voltage, current; HDOP, a logging light, a throttle
@@ -51,7 +51,7 @@ import { CockpitLayout, CustomWidgetDefinition, DashboardProfile, DashboardTab, 
  */
 const DEFAULT_PROFILE: DashboardProfile = {
   version: '1.0.0',
-  name: 'Ground Station',
+  name: 'Glareshield Default',
   updatedAt: new Date().toISOString(),
 
   customWidgets: [
@@ -864,6 +864,8 @@ function cleanSavedProfile(parsed: any): DashboardProfile {
       .map((w: CustomWidgetDefinition) => updateStockWidget(sanitizeWidgetDefinition(w, { forceConfirmation: false })));
   }
   if (parsed && typeof parsed.name !== 'string') parsed.name = 'Profile';
+  // The default's earlier name, too generic beside other profiles.
+  if (parsed?.name === 'Ground Station') parsed.name = 'Glareshield Default';
   return parsed;
 }
 
