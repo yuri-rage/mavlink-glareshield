@@ -33,6 +33,7 @@ export const VALID_DISPLAY_TYPES = new Set<WidgetDisplayType>([
   'compass-rose',
   'sparkline',
   'value-list',
+  'signal-bars',
   'composite',
 ]);
 

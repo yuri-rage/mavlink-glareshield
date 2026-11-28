@@ -620,6 +620,26 @@ check(
     );
     check('reservedChars: no binding, nothing', rc(undefined) === 0);
   }
+  {
+    const lvl = pm.signalLevel;
+    check('signalLevel: no value, at or below min: no bars', lvl(null, 0, 100) === 0 && lvl(0, 0, 100) === 0);
+    check('signalLevel: a little over min lights one', lvl(1, 0, 100) === 1);
+    check('signalLevel: each fifth begun lights one more', lvl(40, 0, 100) === 2 && lvl(41, 0, 100) === 3);
+    check('signalLevel: at or past max, all five', lvl(100, 0, 100) === 5 && lvl(250, 0, 100) === 5);
+    check('signalLevel: a dBm scale (negative)', lvl(-70, -100, -40) === 3);
+    check('signalLevel: an empty range lights none', lvl(50, 10, 10) === 0);
+    const { sanitizeWidgetDefinition } = await import('../src/lib/widgetValidation.ts');
+    const sb = sanitizeWidgetDefinition({
+      id: 's',
+      name: 'RSSI',
+      category: 'telemetry',
+      displayType: 'signal-bars',
+      binding: { messageName: 'RADIO_STATUS', fieldName: 'rssi', min: 0, max: 255 },
+    } as any);
+    check('sanitize: a signal-bars widget keeps its type', sb.displayType === 'signal-bars');
+    const { isRebindable } = await import('../src/lib/tileRebind.ts');
+    check('signal bars: its value can be changed from the tile', isRebindable(sb as any));
+  }
   const list = { ...base, displayType: 'value-list' as const, binding: a, bindings: [b] };
   check(
     'panelAlert: a value list takes its worst value, not its first',

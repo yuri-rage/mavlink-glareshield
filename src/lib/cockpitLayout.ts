@@ -209,6 +209,9 @@ function panelMinHeight(
       return 40;
     case 'indicator-led':
       return 45;
+    // Bars beside a value, about a stat card's height.
+    case 'signal-bars':
+      return 45;
     default:
       return 60;
   }

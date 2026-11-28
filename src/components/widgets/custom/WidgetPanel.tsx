@@ -10,6 +10,7 @@ import {
   LayoutGrid,
   List,
   ListChecks,
+  Signal,
   Sliders,
   TrendingUp,
   Zap,
@@ -30,6 +31,7 @@ import {
   LinearGaugePanel,
   MultiBarPanel,
   RadialGaugePanel,
+  SignalBarsPanel,
   StatPanel,
   TextPanel,
   ValueListPanel,
@@ -39,6 +41,7 @@ const PANELS: Record<PanelDisplayType, React.FC<PanelProps>> = {
   'stat-card': StatPanel,
   'text-display': TextPanel,
   'value-list': ValueListPanel,
+  'signal-bars': SignalBarsPanel,
   'gauge-radial': RadialGaugePanel,
   'gauge-linear': LinearGaugePanel,
   sparkline: ChartPanel,
@@ -68,6 +71,8 @@ export function panelIcon(type: WidgetDisplayType): LucideIcon {
       return TrendingUp;
     case 'value-list':
       return List;
+    case 'signal-bars':
+      return Signal;
     case 'gauge-radial':
       return Gauge;
     case 'composite':

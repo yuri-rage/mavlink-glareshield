@@ -19,7 +19,7 @@ export interface TileRef {
 }
 
 /** Panel types that show values from their bindings, which a rebind can change. */
-const ONE_VALUE_TYPES = new Set(['stat-card', 'text-display', 'indicator-led']);
+const ONE_VALUE_TYPES = new Set(['stat-card', 'text-display', 'indicator-led', 'signal-bars']);
 const MULTI_VALUE_TYPES = new Set(['gauge-radial', 'gauge-linear', 'sparkline', 'compass-rose', 'value-list']);
 
 type ValueSource = Pick<WidgetPanelDefinition | CustomWidgetDefinition, 'displayType' | 'binding' | 'bindings'>;
