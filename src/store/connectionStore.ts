@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 
 import { desktopApi } from '../desktop/api';
+import { addRecentLink, loadRecentLinks, saveRecentLinks, type RecentLink } from '../lib/recentLinks';
 // The bridge's default address lives with the connection; re-exported for existing imports.
 import {
   ConnectionStats,
@@ -172,7 +173,10 @@ interface ConnectionState {
   bandwidthProfile: BandwidthProfile;
   gcsSystemId: number;
   stats: ConnectionStats;
+  /** The last few links that connected, newest first (src/lib/recentLinks.ts). */
+  recentLinks: RecentLink[];
 
+  forgetRecentLinks: () => void;
   setUrl: (url: string) => void;
   setLinkKind: (kind: LinkKind) => void;
   setSerialBaud: (baud: number) => void;
@@ -217,6 +221,7 @@ export const useConnectionStore = create<ConnectionState>((set, get) => ({
   errorMessage: undefined,
   bandwidthProfile: initialProfile,
   gcsSystemId: initialGcsSysId,
+  recentLinks: loadRecentLinks(!!desktopApi()),
   stats: {
     bytesReceived: 0,
     bytesSent: 0,
@@ -224,6 +229,11 @@ export const useConnectionStore = create<ConnectionState>((set, get) => ({
     packetsSent: 0,
     packetsPerSecond: 0,
     sendsBlocked: 0,
+  },
+
+  forgetRecentLinks: () => {
+    saveRecentLinks([]);
+    set({ recentLinks: [] });
   },
 
   setGcsSystemId: (sysId: number) => {
@@ -324,8 +334,29 @@ mavlinkConnection.onStatus((status, error) => {
   }));
   if (status === 'connected') {
     messageRateManager.recalculateAndApply();
+    if (!mavlinkConnection.isReplaying()) rememberLink();
   }
 });
+
+/** The link that just connected, first in the recent list (a browser's serial device isn't kept: recentLinks.ts). */
+function rememberLink() {
+  const s = useConnectionStore.getState();
+  const at = Date.now();
+  const link: RecentLink | null =
+    s.linkKind === 'websocket'
+      ? { kind: 'websocket', url: s.url, at }
+      : s.linkKind === 'udp'
+        ? { kind: 'udp', port: s.udpPort, at }
+        : s.linkKind === 'tcp'
+          ? { kind: 'tcp', target: s.tcpTarget, at }
+          : s.serialPath && desktopApi()
+            ? { kind: 'serial', path: s.serialPath, baud: s.serialBaud, at }
+            : null;
+  if (!link) return;
+  const recentLinks = addRecentLink(s.recentLinks, link);
+  saveRecentLinks(recentLinks);
+  useConnectionStore.setState({ recentLinks });
+}
 
 // Periodic stats update
 setInterval(() => {
