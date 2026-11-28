@@ -10,7 +10,7 @@ import { useInPane } from '../../dashboard/paneContext';
 import { GaugeGrid, type GridGauge } from './GaugeGrid';
 import { LinearGauge } from './LinearGauge';
 import { ACCENT_HEX, SERIES_HEX, useChromeColors, type ColorScheme } from './palette';
-import type { PanelProps } from './panelKit';
+import { fitFontPx, usePanelRoom, type PanelProps } from './panelKit';
 import {
   displayBinding,
   extractMultiBarItems,
@@ -77,20 +77,53 @@ function gaugeItems({ def, bindings, readings, system }: PanelProps): GridGauge[
   });
 }
 
+/** The widest text seen so far (a value's length changes as it updates: the size shouldn't jump with it). */
+function useWidestChars(text: string): number {
+  const widest = useRef(0);
+  widest.current = Math.max(widest.current, text.length);
+  return widest.current;
+}
+
+/** Monospace glyph width, in em. */
+const MONO_EM = 0.62;
+
 export const StatPanel: React.FC<PanelProps> = (props) => {
   const { boundText, unit } = primaryView(props);
-  // In a Cockpit pane the value grows with the room it has (its panel's or pane's width): a large pane reads at a
-  // glance. Elsewhere, the usual size.
+  // In a Cockpit pane the value fills the room its panel has (width and height): a large pane reads at a glance.
+  // Elsewhere (a Flow card grows to its content), the usual size.
   const inPane = useInPane();
+  const { ref, room } = usePanelRoom<HTMLDivElement>(inPane);
+  const chars = useWidestChars(boundText);
+  // The value in mono, then a space and its unit at 0.4 em.
+  const ems = (chars + 1) * MONO_EM + unit.length * 0.4 * MONO_EM;
+  const desc = props.def.description;
+  const fontPx = inPane && room ? fitFontPx(room, ems, { heightShare: desc ? 0.45 : 0.6, min: 20 }) : null;
   return (
-    <div className={`${inPane ? 'py-1' : 'py-2'} text-center transition-opacity ${props.staleAll ? 'opacity-40' : ''}`}>
+    <div
+      ref={ref}
+      className={`${inPane ? 'py-1' : 'py-2'} text-center transition-opacity ${props.staleAll ? 'opacity-40' : ''}`}
+    >
       <div
-        className={`${inPane ? '' : 'text-3xl'} font-mono font-bold leading-tight ${props.scheme.valueText}`}
-        style={inPane ? { fontSize: 'clamp(1.5rem, 13cqw, 4.5rem)' } : undefined}
+        className={`${fontPx ? '' : inPane ? 'text-2xl' : 'text-3xl'} font-mono font-bold leading-tight ${props.scheme.valueText}`}
+        style={fontPx ? { fontSize: fontPx } : undefined}
       >
-        {boundText} <span className="text-sm font-normal text-zinc-400">{unit}</span>
+        {boundText}
+        {/* A gap of its own, not a space at the value's size (which would be wide in a large pane). */}
+        <span
+          className={`${fontPx ? '' : 'text-sm'} ml-[0.4em] font-normal text-zinc-400`}
+          style={fontPx ? { fontSize: Math.max(12, Math.round(fontPx * 0.4)) } : undefined}
+        >
+          {unit}
+        </span>
       </div>
-      {props.def.description && <p className="mt-1 text-[11px] text-zinc-500">{props.def.description}</p>}
+      {desc && (
+        <p
+          className={`mt-1 ${fontPx ? '' : 'text-[11px]'} text-zinc-500`}
+          style={fontPx ? { fontSize: Math.max(11, Math.min(16, Math.round(fontPx * 0.22))) } : undefined}
+        >
+          {desc}
+        </p>
+      )}
     </div>
   );
 };
@@ -189,35 +222,56 @@ export const LinearGaugePanel: React.FC<PanelProps> = (props) => {
   );
 };
 
-export const ValueListPanel: React.FC<PanelProps> = ({ bindings, readings }) => (
-  <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1 font-mono text-xs">
-    {bindings.map((b, i) => {
-      const r = readings[i];
-      const level = evaluateAlert(r?.base ?? null, b);
-      return (
-        <React.Fragment key={`${b.messageName}.${b.fieldName}.${i}`}>
-          {/* data-rebind-value: a right-click on the row changes this value (tileRebind). */}
-          <span
-            data-rebind-value={i}
-            className={`truncate text-zinc-400 ${r?.stale ? 'opacity-40' : ''}`}
-            title={`${b.messageName}.${b.fieldName}`}
-          >
-            {seriesLabel(b)}
-          </span>
-          <span
-            data-rebind-value={i}
-            className={`text-right font-bold ${r?.stale ? 'opacity-40' : ''} ${
-              level === 'crit' ? 'text-red-400' : level === 'warn' ? 'text-amber-300' : 'text-zinc-100'
-            }`}
-          >
-            {r?.text ?? '--'} <span className="text-[11px] font-normal text-zinc-500">{r?.unit}</span>
-          </span>
-        </React.Fragment>
-      );
-    })}
-    {bindings.length === 0 && <span className="col-span-2 text-zinc-500">No values configured.</span>}
-  </div>
-);
+export const ValueListPanel: React.FC<PanelProps> = ({ bindings, readings }) => {
+  const inPane = useInPane();
+  const { ref, rowPx } = useRowScale(inPane, bindings.length);
+  // A row is one line of text (and its gap): up to about half the row's height.
+  const textPx = rowPx ? Math.max(12, Math.min(28, Math.round(rowPx * 0.45))) : null;
+  return (
+    <div
+      ref={ref}
+      className={`grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1 font-mono ${textPx ? '' : 'text-xs'}`}
+      style={textPx ? { fontSize: textPx } : undefined}
+    >
+      {bindings.map((b, i) => {
+        const r = readings[i];
+        const level = evaluateAlert(r?.base ?? null, b);
+        return (
+          <React.Fragment key={`${b.messageName}.${b.fieldName}.${i}`}>
+            {/* data-rebind-value: a right-click on the row changes this value (tileRebind). */}
+            <span
+              data-rebind-value={i}
+              className={`truncate text-zinc-400 ${r?.stale ? 'opacity-40' : ''}`}
+              title={`${b.messageName}.${b.fieldName}`}
+            >
+              {seriesLabel(b)}
+            </span>
+            <span
+              data-rebind-value={i}
+              className={`text-right font-bold ${r?.stale ? 'opacity-40' : ''} ${
+                level === 'crit' ? 'text-red-400' : level === 'warn' ? 'text-amber-300' : 'text-zinc-100'
+              }`}
+            >
+              {r?.text ?? '--'}{' '}
+              <span className={`${textPx ? 'text-[0.8em]' : 'text-[11px]'} font-normal text-zinc-500`}>{r?.unit}</span>
+            </span>
+          </React.Fragment>
+        );
+      })}
+      {bindings.length === 0 && <span className="col-span-2 text-zinc-500">No values configured.</span>}
+    </div>
+  );
+};
+
+/**
+ * In a Cockpit pane, a list's text and bars grow with the height each row has (a tall pane, a few rows), up to a
+ * size that still reads as a list; null elsewhere (the usual sizes).
+ */
+function useRowScale(inPane: boolean, rows: number) {
+  const { ref, room } = usePanelRoom<HTMLDivElement>(inPane);
+  if (!inPane || !room || rows === 0) return { ref, rowPx: null };
+  return { ref, rowPx: room.h / rows };
+}
 
 export const MultiBarPanel: React.FC<PanelProps> = ({ def, scheme }) => {
   const inPane = useInPane();
@@ -231,9 +285,17 @@ export const MultiBarPanel: React.FC<PanelProps> = ({ def, scheme }) => {
     last.current = next;
     return next;
   });
+  const { ref, rowPx } = useRowScale(inPane, items.length);
+  // A row: its label line and its bar, with a gap; about 3.2 times the text size at the usual 11 px.
+  const textPx = rowPx ? Math.max(11, Math.min(18, Math.round(rowPx * 0.3))) : null;
+  const barPx = rowPx ? Math.max(8, Math.min(16, Math.round(rowPx * 0.2))) : null;
   return (
     // A little tighter in a Cockpit pane (fixed height).
-    <div className={`${inPane ? 'space-y-1' : 'space-y-1.5'} py-0.5`}>
+    <div
+      ref={ref}
+      className={`${inPane ? 'space-y-1' : 'space-y-1.5'} py-0.5`}
+      style={textPx ? { fontSize: textPx } : undefined}
+    >
       {items.map((item) => {
         const isUnused = item.displayValue === '--';
         const barPct =
@@ -247,7 +309,7 @@ export const MultiBarPanel: React.FC<PanelProps> = ({ def, scheme }) => {
         const barColor = isCrit ? 'bg-red-500' : isWarn ? 'bg-amber-500' : scheme.bg;
         return (
           <div key={item.label} className="space-y-0.5">
-            <div className="flex items-center justify-between font-mono text-[11px]">
+            <div className={`flex items-center justify-between font-mono ${textPx ? '' : 'text-[11px]'}`}>
               <span className="font-semibold text-zinc-400">{item.label}</span>
               <span
                 className={isCrit ? 'font-bold text-red-400' : isWarn ? 'font-bold text-amber-300' : 'text-zinc-200'}
@@ -255,7 +317,10 @@ export const MultiBarPanel: React.FC<PanelProps> = ({ def, scheme }) => {
                 {item.displayValue ?? `${item.value} ${item.unit}`.trim()}
               </span>
             </div>
-            <div className="relative h-2 w-full overflow-hidden rounded border border-zinc-800/80 bg-zinc-900">
+            <div
+              className={`relative ${barPx ? '' : 'h-2'} w-full overflow-hidden rounded border border-zinc-800/80 bg-zinc-900`}
+              style={barPx ? { height: barPx } : undefined}
+            >
               {item.min < 0 && (
                 <div className="absolute bottom-0 left-1/2 top-0 z-10 w-0.5 -translate-x-1/2 bg-zinc-600/80" />
               )}
@@ -406,20 +471,40 @@ export const LedPanel: React.FC<PanelProps> = (props) => {
       : on
         ? (labels?.on ?? 'ACTIVE / HIGH')
         : (labels?.off ?? 'INACTIVE / LOW');
+  // In a Cockpit pane the light and its words fill the panel's room (as a stat card's value does).
+  const { ref, room } = usePanelRoom<HTMLDivElement>(inPane);
+  const chars = useWidestChars(text);
+  // The words in mono, beside a light about 0.9 em wide with a gap.
+  const fontPx =
+    inPane && room
+      ? fitFontPx(room, chars * MONO_EM + 1.4, { heightShare: labels ? 0.4 : 0.3, min: 18, max: 64 })
+      : null;
+  const dotPx = fontPx ? Math.round(fontPx * 0.9) : null;
   return (
-    <div className={`flex items-center gap-3 py-2 ${inPane ? 'justify-center' : ''}`}>
-      <div className={`shrink-0 rounded-full border shadow-lg ${inPane ? 'h-7 w-7' : 'h-5 w-5'} ${ledClass}`} />
+    <div
+      ref={ref}
+      className={`flex items-center py-2 ${inPane ? 'justify-center' : 'gap-3'}`}
+      style={fontPx ? { gap: Math.round(fontPx * 0.5) } : undefined}
+    >
+      <div
+        className={`shrink-0 rounded-full border shadow-lg ${dotPx ? '' : inPane ? 'h-7 w-7' : 'h-5 w-5'} ${ledClass}`}
+        style={dotPx ? { width: dotPx, height: dotPx } : undefined}
+      />
       <div className="min-w-0">
         <span
-          className={`block truncate font-bold ${inPane ? 'font-mono text-xl' : 'text-sm'} ${
+          className={`block truncate font-bold ${inPane ? 'font-mono' : 'text-sm'} ${fontPx ? '' : inPane ? 'text-xl' : ''} ${
             alert === 'crit' ? 'text-red-400' : alert === 'warn' ? 'text-amber-300' : 'text-zinc-200'
           }`}
+          style={fontPx ? { fontSize: fontPx, lineHeight: 1.15 } : undefined}
         >
           {text}
         </span>
         {/* The raw value, unless the light has its own words. */}
         {!labels && (
-          <span className="block font-mono text-[11px] text-zinc-500">
+          <span
+            className="block font-mono text-[11px] text-zinc-500"
+            style={fontPx ? { fontSize: Math.max(11, Math.min(15, Math.round(fontPx * 0.4))) } : undefined}
+          >
             Value: {boundText} {unit} · on above {threshold}
           </span>
         )}

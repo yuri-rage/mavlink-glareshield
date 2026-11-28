@@ -192,7 +192,8 @@ export const RadialGauge: React.FC<RadialGaugeProps> = ({
         x={CX}
         y={valueY}
         fill={colors.text}
-        fontSize={compact ? 26 : sweep === 180 ? 20 : 22}
+        // Large for a glance, clear of the pivot above it and the arc's ends.
+        fontSize={compact ? 26 : sweep === 180 ? 24 : 28}
         fontWeight={700}
         stroke={colors.backdrop}
         strokeWidth={4}
@@ -202,7 +203,7 @@ export const RadialGauge: React.FC<RadialGaugeProps> = ({
         textAnchor="middle"
       >
         {text}
-        <tspan fontSize={10} fontWeight={400} fill={colors.textMuted} dx={3} strokeWidth={3}>
+        <tspan fontSize={compact ? 10 : 12} fontWeight={400} fill={colors.textMuted} dx={3} strokeWidth={3}>
           {unit}
         </tspan>
       </text>

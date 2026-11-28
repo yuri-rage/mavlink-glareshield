@@ -61,6 +61,44 @@ export function usePanelWidth<T extends HTMLElement>(enabled = true) {
   return { ref, width };
 }
 
+/**
+ * The room a panel's content has: the size of its parent (the panel's body, which a Cockpit pane sizes), tracked as
+ * it resizes; null before the first measurement. Small changes (under 2 px) are ignored, so content sized from it
+ * settles rather than nudging its own container back and forth.
+ */
+export function usePanelRoom<T extends HTMLElement>(enabled = true) {
+  const [el, setEl] = useState<T | null>(null);
+  const [room, setRoom] = useState<{ w: number; h: number } | null>(null);
+  const ref = useCallback((node: T | null) => setEl(node), []);
+  useEffect(() => {
+    const parent = el?.parentElement;
+    if (!enabled || !parent) return;
+    const update = (w: number, h: number) =>
+      setRoom((r) => (r && Math.abs(r.w - w) < 2 && Math.abs(r.h - h) < 2 ? r : { w, h }));
+    if (parent.clientWidth > 0) update(parent.clientWidth, parent.clientHeight);
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(([entry]) => update(entry.contentRect.width, entry.contentRect.height));
+    ro.observe(parent);
+    return () => ro.disconnect();
+  }, [enabled, el]);
+  return { ref, room };
+}
+
+/**
+ * A font size (px) for a line of `ems` em-widths to fill `w` x `h`: as wide as the line fits, and at most
+ * `heightShare` of the height (the rest for other lines and padding), within [min, max]. A content whose height
+ * follows this font stays smaller than its room, so a panel sized by its content doesn't grow itself.
+ */
+export function fitFontPx(
+  room: { w: number; h: number },
+  ems: number,
+  { heightShare = 0.55, min = 16, max = 112 }: { heightShare?: number; min?: number; max?: number } = {}
+): number {
+  const byWidth = (room.w * 0.92) / Math.max(ems, 1);
+  const byHeight = room.h * heightShare;
+  return Math.round(Math.max(min, Math.min(max, byWidth, byHeight)));
+}
+
 /** Sends a command and tracks the vehicle's COMMAND_ACK (or timeout) for display under the control. */
 export function useCommandSender() {
   const [ack, setAck] = useState<AckView | null>(null);
