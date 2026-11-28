@@ -11,6 +11,7 @@ import { desktopApi, isDesktop, type DesktopBridgeStatus, type SerialPortListing
 import { useAudioAlertsStore, type VoiceEngine } from '../../lib/audioAlerts';
 import { DOC_LINKS, REPO_URL, repoFile } from '../../lib/links';
 import { maskToken, pairingAppUrl, pairingUrl } from '../../lib/pairing';
+import { recentLinkKey, recentLinkLabel, type RecentLink } from '../../lib/recentLinks';
 import { LATEST_RELEASE_URL, releaseUrl, useReleaseNewsStore } from '../../lib/releaseNews';
 import { BUILD, buildLabel, checkForUpdate, useUpdateStore } from '../../lib/updateCheck';
 import { getWssHost, isLoopbackWs, mavlinkConnection, SERIAL_BAUD_RATES } from '../../mavlink/connection';
@@ -526,6 +527,8 @@ export const SettingsDialog: React.FC<Props> = ({
     disconnect,
     bandwidthProfile,
     setBandwidthProfile,
+    recentLinks,
+    forgetRecentLinks,
   } = useConnectionStore();
   const { system: unitSystem, setSystem: setUnitSystem, altitudeMode, setAltitudeMode } = useUnitsStore();
   const { contentWidth, setContentWidth } = useLayoutStore();
@@ -603,6 +606,19 @@ export const SettingsDialog: React.FC<Props> = ({
     // Only on opening: the form isn't reset while it's being edited.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, initialTab]);
+
+  // A recent link fills the form (it doesn't connect: Connect does, as for a typed one).
+  const pickRecent = (l: RecentLink) => {
+    setInputLinkKind(l.kind);
+    setSerialPickerNotice(null);
+    if (l.kind === 'websocket') setInputUrl(l.url);
+    else if (l.kind === 'udp') setInputUdpPort(String(l.port));
+    else if (l.kind === 'tcp') setInputTcpTarget(l.target);
+    else {
+      setSerialPortName(l.path);
+      setInputSerialBaud(l.baud);
+    }
+  };
 
   const sysIdValid = (() => {
     const n = Number(inputGcsSysId);
@@ -700,6 +716,34 @@ export const SettingsDialog: React.FC<Props> = ({
 
         {tab === 'link' && (
           <div className="space-y-4" role="tabpanel" aria-label="Link">
+            {recentLinks.length > 0 && (
+              <label className="flex items-center justify-between gap-2 text-xs font-medium text-zinc-300">
+                Recent
+                <select
+                  value=""
+                  disabled={status === 'connected'}
+                  onChange={(e) => {
+                    const v = e.target.value;
+                    if (v === 'forget') forgetRecentLinks();
+                    else if (v !== '') pickRecent(recentLinks[Number(v)]);
+                  }}
+                  aria-label="Recent connections"
+                  title={
+                    status === 'connected' ? 'Disconnect to change' : 'Fill the form with a link that connected before'
+                  }
+                  className="h-8 min-w-0 max-w-[18rem] flex-1 rounded-md border border-zinc-800 bg-zinc-950 px-2 font-mono text-xs text-zinc-200"
+                >
+                  <option value="">Pick a recent connection…</option>
+                  {recentLinks.map((l, i) => (
+                    <option key={recentLinkKey(l)} value={i}>
+                      {l.kind === 'websocket' ? 'WebSocket ' : ''}
+                      {recentLinkLabel(l)}
+                    </option>
+                  ))}
+                  <option value="forget">Clear this list</option>
+                </select>
+              </label>
+            )}
             <Segmented
               label="Link type"
               value={inputLinkKind}
@@ -754,7 +798,13 @@ export const SettingsDialog: React.FC<Props> = ({
                           className="h-8 min-w-0 max-w-[16rem] rounded-md border border-zinc-800 bg-zinc-950 px-2 font-mono text-xs text-zinc-200"
                         >
                           {serialPorts === null && <option value="">Listing…</option>}
-                          {serialPorts?.length === 0 && <option value="">No serial ports found</option>}
+                          {serialPorts?.length === 0 && !serialPortName && (
+                            <option value="">No serial ports found</option>
+                          )}
+                          {/* A recent port that isn't listed now: shown as chosen rather than another port. */}
+                          {serialPorts && serialPortName && !serialPorts.some((p) => p.path === serialPortName) && (
+                            <option value={serialPortName}>{serialPortName} (not plugged in)</option>
+                          )}
                           {serialPorts?.map((p) => (
                             <option key={p.path} value={p.path}>
                               {p.label}
