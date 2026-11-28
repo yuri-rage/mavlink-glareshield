@@ -26,6 +26,7 @@ import { Input } from '../ui/input';
 import { Modal } from '../ui/modal';
 import { QrCode } from '../ui/QrCode';
 import { AdsbSettings } from './AdsbSettings';
+import { RecentField, type RecentOption } from './RecentField';
 import { RestoreDefaults } from './RestoreDefaults';
 import { Segmented } from './Segmented';
 import { TerrainSettings } from './TerrainSettings';
@@ -528,7 +529,7 @@ export const SettingsDialog: React.FC<Props> = ({
     bandwidthProfile,
     setBandwidthProfile,
     recentLinks,
-    forgetRecentLinks,
+    forgetRecentLink,
   } = useConnectionStore();
   const { system: unitSystem, setSystem: setUnitSystem, altitudeMode, setAltitudeMode } = useUnitsStore();
   const { contentWidth, setContentWidth } = useLayoutStore();
@@ -551,7 +552,6 @@ export const SettingsDialog: React.FC<Props> = ({
   const connectPressedRef = useRef(false);
   // The link form: what's typed, applied by Connect.
   const [inputUrl, setInputUrl] = useState(url);
-  const [urlFocused, setUrlFocused] = useState(false);
   const [inputLinkKind, setInputLinkKind] = useState(linkKind);
   const [inputSerialBaud, setInputSerialBaud] = useState(serialBaud);
   // The desktop app's UDP / TCP links (src/desktop/api.ts).
@@ -614,17 +614,31 @@ export const SettingsDialog: React.FC<Props> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, initialTab]);
 
-  // A recent link fills the form (it doesn't connect: Connect does, as for a typed one).
-  const pickRecent = (l: RecentLink) => {
-    setInputLinkKind(l.kind);
-    setSerialPickerNotice(null);
-    if (l.kind === 'websocket') setInputUrl(l.url);
-    else if (l.kind === 'udp') setInputUdpPort(String(l.port));
-    else if (l.kind === 'tcp') setInputTcpTarget(l.target);
-    else {
-      setSerialPortName(l.path);
-      setInputSerialBaud(l.baud);
-    }
+  // The recent links of each kind, as the options of its field (RecentField); the newest first.
+  const recentOptions = (kind: RecentLink['kind']): RecentOption[] =>
+    recentLinks.flatMap((l) =>
+      l.kind !== kind
+        ? []
+        : [
+            {
+              key: recentLinkKey(l),
+              label: recentLinkLabel(l),
+              value:
+                l.kind === 'websocket'
+                  ? l.url
+                  : l.kind === 'udp'
+                    ? String(l.port)
+                    : l.kind === 'tcp'
+                      ? l.target
+                      : l.path,
+            },
+          ]
+    );
+  // A serial port used before: its baud rate comes back with it.
+  const pickSerialPort = (path: string) => {
+    setSerialPortName(path);
+    const used = recentLinks.find((l) => l.kind === 'serial' && l.path === path);
+    if (used?.kind === 'serial') setInputSerialBaud(used.baud);
   };
 
   const sysIdValid = (() => {
@@ -723,34 +737,6 @@ export const SettingsDialog: React.FC<Props> = ({
 
         {tab === 'link' && (
           <div className="space-y-4" role="tabpanel" aria-label="Link">
-            {recentLinks.length > 0 && (
-              <label className="flex items-center justify-between gap-2 text-xs font-medium text-zinc-300">
-                Recent
-                <select
-                  value=""
-                  disabled={status === 'connected'}
-                  onChange={(e) => {
-                    const v = e.target.value;
-                    if (v === 'forget') forgetRecentLinks();
-                    else if (v !== '') pickRecent(recentLinks[Number(v)]);
-                  }}
-                  aria-label="Recent connections"
-                  title={
-                    status === 'connected' ? 'Disconnect to change' : 'Fill the form with a link that connected before'
-                  }
-                  className="h-8 min-w-0 max-w-[18rem] flex-1 rounded-md border border-zinc-800 bg-zinc-950 px-2 font-mono text-xs text-zinc-200"
-                >
-                  <option value="">Pick a recent connection…</option>
-                  {recentLinks.map((l, i) => (
-                    <option key={recentLinkKey(l)} value={i}>
-                      {l.kind === 'websocket' ? 'WebSocket ' : ''}
-                      {recentLinkLabel(l)}
-                    </option>
-                  ))}
-                  <option value="forget">Clear this list</option>
-                </select>
-              </label>
-            )}
             <Segmented
               label="Link type"
               value={inputLinkKind}
@@ -799,7 +785,7 @@ export const SettingsDialog: React.FC<Props> = ({
                       <span className="flex min-w-0 items-center gap-1.5">
                         <select
                           value={serialPortName}
-                          onChange={(e) => setSerialPortName(e.target.value)}
+                          onChange={(e) => pickSerialPort(e.target.value)}
                           disabled={status === 'connected'}
                           aria-label="Serial port"
                           className="h-8 min-w-0 max-w-[16rem] rounded-md border border-zinc-800 bg-zinc-950 px-2 font-mono text-xs text-zinc-200"
@@ -885,24 +871,27 @@ export const SettingsDialog: React.FC<Props> = ({
             {inputLinkKind === 'udp' && (
               <label className="flex items-center justify-between gap-2 text-xs font-medium text-zinc-300">
                 Listen on UDP port
-                <Input
-                  type="number"
-                  min={1}
-                  max={65535}
-                  value={inputUdpPort}
-                  onChange={(e) => setInputUdpPort(e.target.value)}
-                  disabled={status === 'connected'}
-                  className="h-8 w-28 font-mono text-xs"
-                />
+                <span className="w-32">
+                  <RecentField
+                    inputMode="numeric"
+                    value={inputUdpPort}
+                    onValueChange={setInputUdpPort}
+                    options={recentOptions('udp')}
+                    onForget={forgetRecentLink}
+                    disabled={status === 'connected'}
+                    className="h-8 font-mono text-xs"
+                  />
+                </span>
               </label>
             )}
             {inputLinkKind === 'tcp' && (
               <label className="block space-y-1.5">
                 <span className="text-xs font-medium text-zinc-300">Vehicle host:port</span>
-                <Input
-                  type="text"
+                <RecentField
                   value={inputTcpTarget}
-                  onChange={(e) => setInputTcpTarget(e.target.value)}
+                  onValueChange={setInputTcpTarget}
+                  options={recentOptions('tcp')}
+                  onForget={forgetRecentLink}
                   disabled={status === 'connected'}
                   placeholder="127.0.0.1:5760"
                   className="font-mono text-xs"
@@ -915,13 +904,13 @@ export const SettingsDialog: React.FC<Props> = ({
                 <label className="block space-y-1.5">
                   <span className="text-xs font-medium text-zinc-300">WebSocket URL or host:port</span>
                   {/* The pairing token stays masked until the field is being edited. */}
-                  <Input
-                    type="text"
-                    value={urlFocused ? inputUrl : maskToken(inputUrl)}
+                  <RecentField
+                    value={inputUrl}
+                    mask={maskToken}
                     data-no-autofocus
-                    onFocus={() => setUrlFocused(true)}
-                    onBlur={() => setUrlFocused(false)}
-                    onChange={(e) => setInputUrl(e.target.value)}
+                    onValueChange={setInputUrl}
+                    options={recentOptions('websocket')}
+                    onForget={forgetRecentLink}
                     placeholder="ws://localhost:56781"
                     className="font-mono text-xs"
                   />

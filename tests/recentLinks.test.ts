@@ -1,6 +1,6 @@
 // Recent links (src/lib/recentLinks.ts): newest first, one entry per link, capped, and a stored list checked.
 export {};
-const { addRecentLink, sanitizeRecentLinks, recentLinkLabel, MAX_RECENT_LINKS } =
+const { addRecentLink, sanitizeRecentLinks, recentLinkLabel, fuzzyScore, fuzzyFilter, MAX_RECENT_LINKS } =
   await import('../src/lib/recentLinks.ts');
 
 const failures: string[] = [];
@@ -45,6 +45,18 @@ check(
 );
 check('not a list: empty', sanitizeRecentLinks({}, true).length === 0);
 check('a pairing token is masked in the label', !recentLinkLabel(browser[0]).includes('secret'));
+
+const urls = ['ws://192.168.1.40:56781', 'ws://localhost:56781', 'wss://rover.local:56781/?token=x'];
+check('fuzzy: letters in order, not together, match', fuzzyScore('lclhst', 'ws://localhost:56781') !== null);
+check('fuzzy: out of order does not', fuzzyScore('tsoh', 'ws://localhost:56781') === null);
+check('fuzzy: case ignored', fuzzyScore('ROVER', urls[2]) !== null);
+check(
+  'fuzzy: a run of adjacent letters beats scattered ones',
+  (fuzzyScore('loc', 'ws://localhost') ?? 0) > (fuzzyScore('loc', 'ws://l-o-c') ?? 0)
+);
+check("filter: 'rov' finds the rover", fuzzyFilter(urls, 'rov', (u: string) => u)[0] === urls[2]);
+check("filter: '192' finds the address", fuzzyFilter(urls, '192', (u: string) => u).join() === urls[0]);
+check('filter: an empty query keeps every entry in order', fuzzyFilter(urls, ' ', (u: string) => u) === urls);
 
 console.log(failures.length ? `\n${failures.length} recent-link check(s) FAILED` : '\nAll recent-link checks PASSED');
 process.exit(failures.length ? 1 : 0);

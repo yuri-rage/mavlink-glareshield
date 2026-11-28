@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 
 import { desktopApi } from '../desktop/api';
-import { addRecentLink, loadRecentLinks, saveRecentLinks, type RecentLink } from '../lib/recentLinks';
+import { addRecentLink, loadRecentLinks, recentLinkKey, saveRecentLinks, type RecentLink } from '../lib/recentLinks';
 // The bridge's default address lives with the connection; re-exported for existing imports.
 import {
   ConnectionStats,
@@ -177,6 +177,8 @@ interface ConnectionState {
   recentLinks: RecentLink[];
 
   forgetRecentLinks: () => void;
+  /** Drops one entry (by recentLinkKey). */
+  forgetRecentLink: (key: string) => void;
   setUrl: (url: string) => void;
   setLinkKind: (kind: LinkKind) => void;
   setSerialBaud: (baud: number) => void;
@@ -234,6 +236,12 @@ export const useConnectionStore = create<ConnectionState>((set, get) => ({
   forgetRecentLinks: () => {
     saveRecentLinks([]);
     set({ recentLinks: [] });
+  },
+
+  forgetRecentLink: (key: string) => {
+    const recentLinks = get().recentLinks.filter((l) => recentLinkKey(l) !== key);
+    saveRecentLinks(recentLinks);
+    set({ recentLinks });
   },
 
   setGcsSystemId: (sysId: number) => {
