@@ -100,6 +100,36 @@ export function fitFontPx(
 }
 
 /**
+ * For panels with many small fixed sizes (controls, a text readout): in a Cockpit pane, the whole panel is zoomed
+ * (CSS zoom) to fill the room its panel has, between 1 and `maxZoom`, and no further than leaves it `minWidth` px
+ * wide (in its own px). The content's natural height (what a ResizeObserver reports for a zoomed element) sets it:
+ * the zoomed panel takes at most 92% of the room's height, so it never grows its own pane. Changes under 0.05 are
+ * ignored, so a panel that wraps differently when zoomed settles. `outerRef` goes on a wrapper, `innerRef` (with
+ * `zoom`) on the element inside it.
+ */
+export function usePaneZoom(enabled: boolean, { maxZoom = 1.6, minWidth = 240 } = {}) {
+  const { ref: outerRef, room } = usePanelRoom<HTMLDivElement>(enabled);
+  const [inner, setInner] = useState<HTMLDivElement | null>(null);
+  const innerRef = useCallback((node: HTMLDivElement | null) => setInner(node), []);
+  const [natural, setNatural] = useState<number | null>(null);
+  useEffect(() => {
+    if (!enabled || !inner || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(([e]) =>
+      setNatural((h) => (h !== null && Math.abs(h - e.contentRect.height) < 2 ? h : e.contentRect.height))
+    );
+    ro.observe(inner);
+    return () => ro.disconnect();
+  }, [enabled, inner]);
+  const [zoom, setZoom] = useState(1);
+  useEffect(() => {
+    if (!enabled || !room || !natural) return;
+    const target = Math.max(1, Math.min(maxZoom, room.w / minWidth, (room.h * 0.92) / natural));
+    setZoom((z) => (Math.abs(z - target) < 0.05 ? z : Math.round(target * 20) / 20));
+  }, [enabled, room, natural, maxZoom, minWidth]);
+  return { outerRef, innerRef, zoom: enabled ? zoom : 1 };
+}
+
+/**
  * One text size for a card's main values (stat cards, LED words, gauge and compass readouts): each panel reports the
  * size it fits, and all use the smallest, so values in a card read at one height rather than each as large as its
  * own tile allows. One per card (CustomWidgetRenderer).

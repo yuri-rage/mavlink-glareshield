@@ -29,6 +29,8 @@ export interface RadialGaugeProps {
   compact?: boolean;
   /** Pin the dial to the top of its box (grid cells, so the caption sits right above it). */
   alignTop?: boolean;
+  /** The readout's size in viewBox units, when the panel sets it (to match its card's values); else the default. */
+  readoutSize?: number | null;
 }
 
 const CX = 100;
@@ -51,6 +53,7 @@ export const RadialGauge: React.FC<RadialGaugeProps> = ({
   dimmed,
   compact,
   alignTop,
+  readoutSize,
 }) => {
   const colors = useChromeColors();
   const sweep = config?.sweep ?? 240;
@@ -193,7 +196,7 @@ export const RadialGauge: React.FC<RadialGaugeProps> = ({
         y={valueY}
         fill={colors.text}
         // Large for a glance, clear of the pivot above it and the arc's ends.
-        fontSize={compact ? 26 : sweep === 180 ? 24 : 28}
+        fontSize={readoutSize ?? (compact ? 26 : sweep === 180 ? 24 : 28)}
         fontWeight={700}
         stroke={colors.backdrop}
         strokeWidth={4}

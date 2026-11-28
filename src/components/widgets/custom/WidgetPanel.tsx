@@ -18,9 +18,10 @@ import {
 
 import { useReplaying } from '../../../store/replayStore';
 import type { PanelDisplayType, WidgetDisplayType } from '../../../types/widget';
+import { useInPane } from '../../dashboard/paneContext';
 import { BuiltinPanel } from './BuiltinPanel';
 import { ActionButtonPanel, ParamPanel, SliderPanel, TogglePanel } from './ControlPanels';
-import type { PanelProps } from './panelKit';
+import { usePaneZoom, type PanelProps } from './panelKit';
 import { ParamSetPanel } from './ParamSetPanel';
 import {
   ChartPanel,
@@ -101,11 +102,35 @@ const CONTROL_TYPES: ReadonlySet<string> = new Set([
 ]);
 // (A parameter set handles a replay itself, as no link, so its read-only details button keeps working.)
 
+/**
+ * Panels drawn at fixed small sizes, zoomed as a whole to fill a Cockpit pane (usePaneZoom): how far, and the
+ * narrowest each stays usable at. The rest size their own content (stat cards, gauges, lists), or fill their cell.
+ */
+const PANE_ZOOM: Partial<Record<string, { maxZoom: number; minWidth: number }>> = {
+  'action-button': { maxZoom: 1.6, minWidth: 260 },
+  'slider-control': { maxZoom: 1.6, minWidth: 240 },
+  'param-control': { maxZoom: 1.5, minWidth: 320 },
+  'text-display': { maxZoom: 2, minWidth: 180 },
+};
+
 export const WidgetPanel: React.FC<PanelProps> = (props) => {
   const replaying = useReplaying();
+  const inPane = useInPane();
+  const zoomFor = PANE_ZOOM[props.def.displayType];
+  const { outerRef, innerRef, zoom } = usePaneZoom(inPane && !!zoomFor, zoomFor);
   const Panel = PANELS[props.def.displayType as PanelDisplayType] ?? StatPanel;
   // Keyed by type so a panel's own state (confirmations, slider position) never carries over to another type.
-  const panel = <Panel key={props.def.displayType} {...props} />;
+  const own = <Panel key={props.def.displayType} {...props} />;
+  const panel =
+    inPane && zoomFor ? (
+      <div ref={outerRef}>
+        <div ref={innerRef} style={zoom !== 1 ? { zoom } : undefined}>
+          {own}
+        </div>
+      </div>
+    ) : (
+      own
+    );
   if (!replaying || !CONTROL_TYPES.has(props.def.displayType)) return panel;
   // A disabled fieldset disables every button and input inside it; display: contents keeps the layout as it is (and
   // shows no tooltip of its own, so the reason is a caption).

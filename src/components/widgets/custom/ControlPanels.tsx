@@ -80,8 +80,8 @@ export const ActionButtonPanel: React.FC<PanelProps> = ({ def, scheme }) => {
         </div>
       ) : (
         <Button variant="default" className={`w-full ${scheme.button} gap-2 font-bold text-white`} onClick={trigger}>
-          <Play className="h-4 w-4" />
-          {def.action?.label || 'Execute Action'}
+          <Play className="h-4 w-4 shrink-0" />
+          <span className="min-w-0 truncate">{def.action?.label || 'Execute Action'}</span>
         </Button>
       )}
       <AckChip ack={ack} />

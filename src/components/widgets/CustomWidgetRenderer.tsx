@@ -200,12 +200,12 @@ export const CustomWidgetRenderer: React.FC<CustomWidgetRendererProps> = ({ defi
         {isComposite ? (
           // In a pane, a composite taller than the pane scrolls inside the card (its header and border stay put).
           // In a pane, a little tighter (padding, gaps, tiles): a pane's height is fixed, a Flow card's grows.
-          <CardContent className={`min-h-0 flex-1 ${inPane ? 'overflow-y-auto p-2 sm:p-2' : 'p-2.5 sm:p-3'}`}>
+          <CardContent className={`min-h-0 flex-1 ${inPane ? 'overflow-y-auto p-2 sm:p-2' : 'p-2.5 sm:p-2.5'}`}>
             {/* In a Cockpit pane the rows share its height (each at least its content), so the card fills the pane rather
               than leaving a gap below or scrolling; elsewhere they keep their natural heights. */}
             <div
               ref={gridRef}
-              className={`grid h-full grid-cols-12 ${inPane ? 'content-stretch gap-2 [grid-auto-rows:minmax(min-content,1fr)]' : 'content-start gap-2.5'}`}
+              className={`grid h-full grid-cols-12 ${inPane ? 'content-stretch gap-2 [grid-auto-rows:minmax(min-content,1fr)]' : 'content-start gap-2'}`}
             >
               {panels.map((p, i) => {
                 // Narrow (a phone): small panels (a third of the card or less) two to a row, the rest full width, rather
@@ -220,7 +220,7 @@ export const CustomWidgetRenderer: React.FC<CustomWidgetRendererProps> = ({ defi
                     style={{ gridColumn: `span ${span} / span ${span}` }}
                     {...rebindProps(definition, i)}
                     // A size container: a panel's values scale with its own width (TelemetryPanels).
-                    className={`flex min-w-0 flex-col rounded-lg border bg-zinc-900/30 ${inPane ? 'p-2' : 'p-2.5'} transition-colors @container ${
+                    className={`flex min-w-0 flex-col rounded-lg border bg-zinc-900/30 p-2 transition-colors @container ${
                       p.alert === 'crit'
                         ? 'border-red-500/60'
                         : p.alert === 'warn'
@@ -257,7 +257,9 @@ export const CustomWidgetRenderer: React.FC<CustomWidgetRendererProps> = ({ defi
           // card (its content centered inside it), so a panel that sizes to its room (panelKit's usePanelRoom) has the
           // pane's height to measure, not its own.
           <CardContent
-            className={`flex min-h-0 flex-1 flex-col p-3 sm:p-4 ${inPane ? 'overflow-y-auto' : ''}`}
+            // Padding: enough to frame the content, not so much a small card is mostly margin (a pane, tighter). Each
+            // with its sm: value, over CardContent's own sm:p-5.
+            className={`flex min-h-0 flex-1 flex-col ${inPane ? 'overflow-y-auto p-2 sm:p-2.5' : 'p-3 sm:p-3'}`}
             {...rebindProps(definition, null)}
           >
             <div
