@@ -211,6 +211,11 @@ const ZOOM_KEY = 'mavlink_glareshield_map_zoom';
  */
 const MAP_MAX_ZOOM = 24;
 /**
+ * The closest a fit to the mission goes: imagery enlarged twice over is still clear, and a mission whose points nearly
+ * coincide doesn't land at the map's limit.
+ */
+const FIT_MAX_ZOOM = 21;
+/**
  * Points per trail chunk: a new point redraws only its chunk, not the whole flight, and after a map move Leaflet
  * skips the chunks out of view.
  */
@@ -932,7 +937,7 @@ export const MapWidget: React.FC<MapWidgetProps> = ({ colSpan = 6 }) => {
     if (points.length > 0) {
       setFollowVehicle(false);
       followVehicleRef.current = false;
-      mapInstanceRef.current.fitBounds(L.latLngBounds(points), { padding: [40, 40], maxZoom: 19 });
+      mapInstanceRef.current.fitBounds(L.latLngBounds(points), { padding: [40, 40], maxZoom: FIT_MAX_ZOOM });
     }
   };
 
@@ -1792,7 +1797,8 @@ export const MapWidget: React.FC<MapWidgetProps> = ({ colSpan = 6 }) => {
         useMissionPlanStore.getState().setLayer(layerOf[loaded[0] as keyof typeof layerOf]);
       }
       setPlanNotice(`Loaded the ${loaded.join(' and ').replace(/ and (?=.* and )/g, ', ')} from ${file.name}.`);
-      if (pts.length > 0) mapInstanceRef.current?.fitBounds(L.latLngBounds(pts), { padding: [40, 40], maxZoom: 19 });
+      if (pts.length > 0)
+        mapInstanceRef.current?.fitBounds(L.latLngBounds(pts), { padding: [40, 40], maxZoom: FIT_MAX_ZOOM });
     } catch (err: any) {
       setPlanNotice(err?.message || `Could not read ${file.name}.`);
     }
