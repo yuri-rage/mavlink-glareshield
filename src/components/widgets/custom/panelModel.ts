@@ -145,13 +145,16 @@ export function gaugeLevels(bindings: WidgetDataBinding[], readings: BindingRead
   return bindings.map((b, i) => evaluateAlert(readings[i]?.base ?? null, b));
 }
 
-/** A panel's alert: the worst gauge of a multiple-gauge panel, otherwise its primary value against its thresholds. */
+/**
+ * A panel's alert: the worst value of a multiple-gauge panel or a value list (each row colors itself), otherwise its
+ * primary value against its thresholds.
+ */
 export function panelAlert(
   def: CustomWidgetDefinition,
   bindings: WidgetDataBinding[],
   readings: BindingReading[]
 ): AlertState {
-  if (isMultiGauge(def)) return worstAlert(gaugeLevels(bindings, readings));
+  if (isMultiGauge(def) || def.displayType === 'value-list') return worstAlert(gaugeLevels(bindings, readings));
   // An LED that alerts when off (a health flag): only on a received, fresh value ("--" or stale never alerts).
   if (def.displayType === 'indicator-led' && def.offAlert) {
     const r = readings[0];

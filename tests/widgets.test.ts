@@ -604,6 +604,12 @@ check(
     pm.panelAlert(multiG, [a, b], [reading(1), reading(50)]) === 'crit' &&
       pm.panelAlert(multiG, [a, b], [reading(6), reading(1)]) === 'warn'
   );
+  const list = { ...base, displayType: 'value-list' as const, binding: a, bindings: [b] };
+  check(
+    'panelAlert: a value list takes its worst value, not its first',
+    pm.panelAlert(list, [a, b], [reading(1), reading(50)]) === 'crit' &&
+      pm.panelAlert(list, [a, b], [reading(1), reading(1)]) === 'normal'
+  );
 
   const st = pm.staleSummary([a, b], [reading(1, true, 4200), reading(2)]);
   check(
