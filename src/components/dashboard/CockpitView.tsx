@@ -9,6 +9,7 @@ import { Group, Panel, Separator, useGroupRef } from 'react-resizable-panels';
 import {
   ArrowLeftRight,
   ChevronLeft,
+  Columns3,
   EyeOff,
   GripVertical,
   Lock,
@@ -31,7 +32,14 @@ import {
   type Size,
 } from '../../lib/cockpitLayout';
 import { isRebindable, tileEditHandlers } from '../../lib/tileRebind';
-import { editTarget, layoutOf, otherLayouts, useDashboardStore, type DashboardState } from '../../store/dashboardStore';
+import {
+  editTarget,
+  layoutOf,
+  otherLayouts,
+  splitCompositePlan,
+  useDashboardStore,
+  type DashboardState,
+} from '../../store/dashboardStore';
 import type {
   CockpitNode,
   CustomWidgetDefinition,
@@ -307,6 +315,8 @@ const PaneMenuBody: React.FC<{
   onSwap: (instanceId: string) => void;
   onShowInstead: (value: string) => void;
   onEditCustom?: () => void;
+  /** A composite's pane: one pane per panel (splitCompositeInCockpit). */
+  onSplit?: () => void;
   onPin?: () => void;
   onHide: () => void;
   onDelete: () => void;
@@ -407,6 +417,14 @@ const PaneMenuBody: React.FC<{
           onClick={done(p.onEditCustom)}
         />
       )}
+      {p.onSplit && (
+        <MenuItem
+          icon={<Columns3 className="h-3.5 w-3.5" />}
+          label="Split into panes"
+          hint="Each of its panels becomes a pane of its own, arranged as in the card. The composite stays in the widget library."
+          onClick={done(p.onSplit)}
+        />
+      )}
       {p.onPin && (
         <MenuItem icon={<Pin className="h-3.5 w-3.5" />} label="Pin above the panes" onClick={done(p.onPin)} />
       )}
@@ -442,7 +460,12 @@ export const PaneEditOverlay: React.FC<OverlayProps> = ({
     moveInCockpit,
     removeWidgetFromActiveTab,
     pinInCockpit,
+    splitCompositeInCockpit,
   } = useDashboardStore.getState();
+  // A composite whose panels fit as panes in each of the tab's layouts showing it (too deep or too many: not offered).
+  const canSplit = useDashboardStore(
+    (s) => customDef?.displayType === 'composite' && splitCompositePlan(s, tab.id, id) !== null
+  );
   // The quick-actions bar as a pane can be pinned above the panes again (when nothing else is).
   const canPin = QUICK_ACTIONS.has(placed.widgetId) && !tab.cockpit?.header;
   const [zone, setZone] = useState<DropZone | null>(null);
@@ -529,6 +552,7 @@ export const PaneEditOverlay: React.FC<OverlayProps> = ({
                   onSwap={(other) => moveInCockpit(tab.id, id, other, 'center')}
                   onShowInstead={(v) => replaceInCockpit(tab.id, id, source(v))}
                   onEditCustom={customDef && onEditCustomWidget ? () => onEditCustomWidget(customDef) : undefined}
+                  onSplit={canSplit ? () => splitCompositeInCockpit(tab.id, id) : undefined}
                   onPin={canPin ? () => pinInCockpit(tab.id, id) : undefined}
                   onHide={() => unplaceFromCockpit(tab.id, id)}
                   onDelete={() => setConfirmDelete(true)}

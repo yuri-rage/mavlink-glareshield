@@ -4,6 +4,8 @@ import {
   addAtEdge,
   appendPane,
   buildPreset,
+  canReplaceWithTree,
+  compositePaneNode,
   movePane,
   movePaneToEdge,
   panesInOrder,
@@ -12,6 +14,7 @@ import {
   QUICK_ACTIONS,
   removeFromLayout,
   replacePane,
+  replacePaneWithTree,
   sanitizeCockpit,
   setSplitSizes,
   splitPane,
@@ -21,6 +24,7 @@ import {
   type CompactPreviewId,
   type DropZone,
 } from '../lib/cockpitLayout';
+import { planCompositeSplit } from '../lib/compositeSplit';
 import {
   loadLibraryRaw,
   newProfileId,
@@ -943,6 +947,12 @@ export interface DashboardState {
   moveToEdgeInCockpit: (tabId: string, srcInstanceId: string, side: Exclude<DropZone, 'center'>) => void;
   /** Show another widget in a pane (the one it showed stays on the tab, hidden). */
   replaceInCockpit: (tabId: string, targetInstanceId: string, what: PaneSource) => void;
+  /**
+   * A composite's pane split into a pane for each of its panels, arranged as the card arranged them, in every one of
+   * the tab's layouts that shows it (src/lib/compositeSplit.ts). The composite stays in the widget library. Does
+   * nothing when a layout couldn't take the panes (splitCompositePlan).
+   */
+  splitCompositeInCockpit: (tabId: string, instanceId: string) => void;
   /** Move a pane beside, above or below another, or (center) swap the two. */
   moveInCockpit: (tabId: string, srcInstanceId: string, targetInstanceId: string, zone: DropZone) => void;
   /** Which of a tab's Cockpit layouts the editor works on (the wide one only if the tab has it). */
@@ -1003,6 +1013,33 @@ export interface DashboardState {
 export function shownTabId(state: Pick<DashboardState, 'profile' | 'activeTabId'>): string {
   const tabs = state.profile.tabs;
   return tabs.some((t) => t.id === state.activeTabId) ? state.activeTabId : (tabs[0]?.id ?? state.activeTabId);
+}
+
+/**
+ * What splitting a composite's pane would do (splitCompositeInCockpit): the tab, the new widgets and the instance IDs
+ * of their panes, and the panes' arrangement. Null when the pane isn't a composite's, or when one of the tab's layouts
+ * showing it couldn't take its panels (too deep, or too many panes: canReplaceWithTree), so the menu can leave it out.
+ */
+export function splitCompositePlan(state: Pick<DashboardState, 'profile'>, tabId: string, instanceId: string) {
+  const tab = state.profile.tabs.find((t) => t.id === tabId);
+  const placed = tab?.widgets.find((w) => w.instanceId === instanceId);
+  const def = state.profile.customWidgets.find((c) => c.id === placed?.widgetId);
+  const stamp = Date.now().toString(36);
+  const plan = planCompositeSplit(def, (i) => `custom-${stamp}-${i}`);
+  if (!tab || !plan) return null;
+  // Made in the same millisecond: each with its index, so they can't collide.
+  const ids = plan.parts.map((_, i) => `${newInstanceId()}-${i}`);
+  const node = compositePaneNode(
+    plan.parts.map((p) => p.span),
+    ids
+  );
+  for (const variant of ['standard', 'wide', 'compact'] as const) {
+    const layout = layoutOf(tab, variant);
+    if (layout?.root && panesInOrder({ header: null, root: layout.root }).includes(instanceId)) {
+      if (!canReplaceWithTree(layout, instanceId, node)) return null;
+    }
+  }
+  return { tab, ids, node, defs: plan.defs, parts: plan.parts };
 }
 
 const initialProfile = loadInitialProfile();
@@ -1309,6 +1346,35 @@ export const useDashboardStore = create<DashboardState>((set, get) => ({
         tab.widgets.map((w) => w.instanceId)
       )
     );
+  },
+
+  splitCompositeInCockpit: (tabId, instanceId) => {
+    const plan = splitCompositePlan(get(), tabId, instanceId);
+    if (!plan) return;
+    const { tab, ids, node, defs } = plan;
+    let next: DashboardTab = {
+      ...tab,
+      widgets: tab.widgets.flatMap((w) =>
+        w.instanceId === instanceId
+          ? plan.parts.map((part, i) => ({ instanceId: ids[i], widgetId: part.widgetId, colSpan: part.span }))
+          : [w]
+      ),
+    };
+    for (const variant of ['standard', 'wide', 'compact'] as const) {
+      const layout = layoutOf(next, variant);
+      if (layout?.root && panesInOrder({ header: null, root: layout.root }).includes(instanceId))
+        next = withLayout(next, variant, replacePaneWithTree(layout, instanceId, node));
+    }
+    set((state) => {
+      const profile = {
+        ...state.profile,
+        customWidgets: [...state.profile.customWidgets, ...defs],
+        updatedAt: new Date().toISOString(),
+      };
+      saveProfileToStorage(profile);
+      return { profile };
+    });
+    get().updateTab(tabId, () => next);
   },
 
   replaceInCockpit: (tabId, target, what) => {
