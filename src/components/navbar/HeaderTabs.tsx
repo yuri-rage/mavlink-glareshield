@@ -1,7 +1,8 @@
 // The dashboard's tabs, in the navbar's top row (instead of a bar of their own, which took a full row of height), and
 // the Edit Mode button. When the tabs don't fit in the room left between the vehicle's pills and the controls on the
 // right, they collapse into a dropdown showing the open tab. In Edit Mode the full tab row returns below (rename,
-// delete, reorder, New Tab: DashboardGrid), so nothing is shown here.
+// delete, reorder, New Tab: DashboardGrid), so nothing is shown here. Beside them, the profile menu
+// (ProfileSwitcher), once there's more than one profile.
 
 import React, { useLayoutEffect, useRef, useState } from 'react';
 
@@ -9,6 +10,7 @@ import { LayoutGrid, Pencil } from 'lucide-react';
 
 import { useDashboardStore } from '../../store/dashboardStore';
 import { HeaderMenu, MenuItem } from '../ui/HeaderMenu';
+import { ProfileSwitcher } from './ProfileSwitcher';
 
 // One bordered group (a segmented control, as Flow / Cockpit in Edit Mode), the open tab filled.
 const GROUP = 'flex items-center gap-0.5 rounded-lg border border-zinc-700 bg-zinc-900/70 p-0.5';
@@ -113,6 +115,7 @@ export const HeaderTabs: React.FC = () => {
           }
         </HeaderMenu>
       )}
+      <ProfileSwitcher />
       {editButton}
     </div>
   );

@@ -21,6 +21,17 @@ import {
   type CompactPreviewId,
   type DropZone,
 } from '../lib/cockpitLayout';
+import {
+  loadLibraryRaw,
+  newProfileId,
+  sanitizeLibrary,
+  sanitizeLink,
+  saveLibrary,
+  uniqueProfileName,
+  withActiveProfile,
+  type ProfileLibrary,
+  type ProfileLink,
+} from '../lib/profileLibrary';
 import { sanitizeWidgetDefinition } from '../lib/widgetValidation';
 import { CockpitLayout, CustomWidgetDefinition, DashboardProfile, DashboardTab, PlacedWidget } from '../types/widget';
 
@@ -827,37 +838,40 @@ export function updateStockWidget(w: CustomWidgetDefinition): CustomWidgetDefini
     : w;
 }
 
+/**
+ * A profile from this browser's storage (the saved dashboard, or one kept in the profile library), cleaned as it
+ * loads: older tab titles renamed, tabs reconciled, custom widgets given the same structural cleaning as imports
+ * (older saved formats, or storage edited by hand) but keeping the confirmation settings their owner chose.
+ */
+function cleanSavedProfile(parsed: any): DashboardProfile {
+  if (parsed && Array.isArray(parsed.tabs)) {
+    const OLD_TO_NEW_TITLES: Record<string, string> = {
+      'Flight Deck': 'HUD',
+      'Tactical Map': 'Moving Map',
+      'Instruments & Graphs': 'Telemetry',
+      'Messages & Params': 'Configuration',
+    };
+    parsed.tabs = parsed.tabs.map((t: DashboardTab) =>
+      reconcileTab({
+        ...t,
+        title: OLD_TO_NEW_TITLES[t.title] || t.title,
+      })
+    );
+  }
+  if (parsed && Array.isArray(parsed.customWidgets)) {
+    parsed.customWidgets = parsed.customWidgets
+      .filter((w: unknown) => w && typeof w === 'object' && typeof (w as CustomWidgetDefinition).id === 'string')
+      .map((w: CustomWidgetDefinition) => updateStockWidget(sanitizeWidgetDefinition(w, { forceConfirmation: false })));
+  }
+  if (parsed && typeof parsed.name !== 'string') parsed.name = 'Profile';
+  return parsed;
+}
+
 function loadInitialProfile(): DashboardProfile {
   try {
     if (typeof localStorage !== 'undefined') {
       const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (parsed && Array.isArray(parsed.tabs)) {
-          const OLD_TO_NEW_TITLES: Record<string, string> = {
-            'Flight Deck': 'HUD',
-            'Tactical Map': 'Moving Map',
-            'Instruments & Graphs': 'Telemetry',
-            'Messages & Params': 'Configuration',
-          };
-          parsed.tabs = parsed.tabs.map((t: DashboardTab) =>
-            reconcileTab({
-              ...t,
-              title: OLD_TO_NEW_TITLES[t.title] || t.title,
-            })
-          );
-        }
-        // Saved widgets get the same structural cleaning as imports (older saved formats, or storage edited by
-        // hand), but keep the confirmation settings their owner chose.
-        if (parsed && Array.isArray(parsed.customWidgets)) {
-          parsed.customWidgets = parsed.customWidgets
-            .filter((w: unknown) => w && typeof w === 'object' && typeof (w as CustomWidgetDefinition).id === 'string')
-            .map((w: CustomWidgetDefinition) =>
-              updateStockWidget(sanitizeWidgetDefinition(w, { forceConfirmation: false }))
-            );
-        }
-        return parsed;
-      }
+      if (saved) return cleanSavedProfile(JSON.parse(saved));
     }
   } catch (e) {
     console.warn('Failed to load profile from localStorage:', e);
@@ -964,6 +978,19 @@ export interface DashboardState {
   exportProfileJson: () => string;
   importProfileJson: (jsonStr: string) => boolean;
   resetToDefaults: () => void;
+
+  /** The profile library (src/lib/profileLibrary.ts): the active entry's `profile` is brought up to date on a switch. */
+  library: ProfileLibrary;
+  /** Makes another profile the dashboard (the current one kept in the library as it is). */
+  switchProfile: (id: string) => void;
+  /** Keeps the dashboard as it is under a new name, and switches to that copy. */
+  saveProfileAs: (name: string) => void;
+  renameProfile: (id: string, name: string) => void;
+  /** Removes a profile (never the last one); the active one hands over to another first. */
+  deleteProfile: (id: string) => void;
+  setProfileLink: (id: string, link: ProfileLink | undefined) => void;
+  /** An imported profile added to the library (and switched to), rather than replacing the current one. */
+  importProfileAsNew: (jsonStr: string) => boolean;
 }
 
 /**
@@ -976,6 +1003,18 @@ export function shownTabId(state: Pick<DashboardState, 'profile' | 'activeTabId'
 }
 
 const initialProfile = loadInitialProfile();
+const initialLibrary = sanitizeLibrary(loadLibraryRaw(), initialProfile);
+saveLibrary(initialLibrary);
+
+/** What the dashboard shows when a profile becomes the current one: its first tab, out of Edit Mode. */
+function showProfile(profile: DashboardProfile) {
+  return {
+    profile,
+    activeTabId: shownTabId({ profile, activeTabId: 'tab-flight' }),
+    isEditing: false,
+    editVariant: 'standard' as CockpitVariant,
+  };
+}
 
 export const useDashboardStore = create<DashboardState>((set, get) => ({
   profile: initialProfile,
@@ -1405,12 +1444,107 @@ export const useDashboardStore = create<DashboardState>((set, get) => ({
   },
 
   resetToDefaults: () => {
-    saveProfileToStorage(DEFAULT_PROFILE);
+    // The reset keeps this profile's name, so it stays the same entry in the library.
+    const profile = { ...DEFAULT_PROFILE, name: get().profile.name || DEFAULT_PROFILE.name };
+    saveProfileToStorage(profile);
     set({
-      profile: DEFAULT_PROFILE,
+      profile,
       activeTabId: 'tab-flight',
       isEditing: false,
       editVariant: 'standard',
     });
+  },
+
+  library: initialLibrary,
+
+  switchProfile: (id) => {
+    const { library, profile } = get();
+    const target = library.entries.find((e) => e.id === id);
+    if (!target || id === library.activeId) return;
+    const next = cleanSavedProfile(JSON.parse(JSON.stringify(target.profile)));
+    const lib = { ...withActiveProfile(library, profile), activeId: id };
+    saveLibrary(lib);
+    saveProfileToStorage(next);
+    set({ library: lib, ...showProfile(next) });
+  },
+
+  saveProfileAs: (name) => {
+    const { library, profile } = get();
+    const id = newProfileId();
+    const copy: DashboardProfile = {
+      ...JSON.parse(JSON.stringify(profile)),
+      name: uniqueProfileName(library.entries, name),
+      updatedAt: new Date().toISOString(),
+    };
+    const kept = withActiveProfile(library, profile);
+    const lib = { activeId: id, entries: [...kept.entries, { id, profile: copy }] };
+    saveLibrary(lib);
+    saveProfileToStorage(copy);
+    set({ library: lib, profile: copy });
+  },
+
+  renameProfile: (id, name) => {
+    const { library, profile } = get();
+    const entry = library.entries.find((e) => e.id === id);
+    if (!entry) return;
+    const unique = uniqueProfileName(library.entries, name, id);
+    if (id === library.activeId) {
+      const renamed = { ...profile, name: unique };
+      saveProfileToStorage(renamed);
+      const lib = withActiveProfile(library, renamed);
+      saveLibrary(lib);
+      set({ library: lib, profile: renamed });
+      return;
+    }
+    const lib = {
+      ...library,
+      entries: library.entries.map((e) => (e.id === id ? { ...e, profile: { ...e.profile, name: unique } } : e)),
+    };
+    saveLibrary(lib);
+    set({ library: lib });
+  },
+
+  deleteProfile: (id) => {
+    const { library } = get();
+    if (library.entries.length < 2 || !library.entries.some((e) => e.id === id)) return;
+    if (id === library.activeId) {
+      // Hand over to the next profile in the list (or the one before, for the last), then remove this one.
+      const i = library.entries.findIndex((e) => e.id === id);
+      const other = library.entries[i + 1] ?? library.entries[i - 1];
+      get().switchProfile(other.id);
+    }
+    const after = get().library;
+    const lib = { ...after, entries: after.entries.filter((e) => e.id !== id) };
+    saveLibrary(lib);
+    set({ library: lib });
+  },
+
+  setProfileLink: (id, link) => {
+    const { library } = get();
+    const clean = sanitizeLink(link);
+    const lib = {
+      ...library,
+      entries: library.entries.map((e) => {
+        if (e.id !== id) return e;
+        const { link: _old, ...rest } = e;
+        return clean ? { ...rest, link: clean } : rest;
+      }),
+    };
+    saveLibrary(lib);
+    set({ library: lib });
+  },
+
+  importProfileAsNew: (jsonStr) => {
+    const parsed = parseProfileImport(jsonStr);
+    if (!parsed) return false;
+    const { library, profile } = get();
+    const id = newProfileId();
+    const named = { ...parsed, name: uniqueProfileName(library.entries, parsed.name || 'Imported profile') };
+    const kept = withActiveProfile(library, profile);
+    const lib = { activeId: id, entries: [...kept.entries, { id, profile: named }] };
+    saveLibrary(lib);
+    saveProfileToStorage(named);
+    set({ library: lib, ...showProfile(named) });
+    return true;
   },
 }));
