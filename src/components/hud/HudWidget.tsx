@@ -9,6 +9,7 @@ import { mavlinkConnection } from '../../mavlink/connection';
 import { MAVLINK_MSG_ID } from '../../mavlink/messages';
 import { messageRateManager } from '../../mavlink/rateManager';
 import { heartbeatLiveMs } from '../../mavlink/replayClock';
+import { DEFAULT_HUD_VIDEO_CONFIG, updateHudVideo, useHudVideo, type HudVideoConfig } from '../../store/hudVideoStore';
 import { useTelemetryStore } from '../../store/telemetryStore';
 import { useUnitsStore } from '../../store/unitsStore';
 import { useInPane } from '../dashboard/paneContext';
@@ -16,33 +17,6 @@ import { Button } from '../ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '../ui/card';
 import { Modal } from '../ui/modal';
 import { CameraFeed, type CameraStatus } from './CameraFeed';
-
-export interface HudVideoConfig {
-  enabled: boolean;
-  url: string;
-  type: 'mjpeg' | 'snapshot' | 'video' | 'whep';
-  /** WHEP: bearer token for the endpoint, if it needs one. */
-  whepToken?: string;
-  fit: 'cover' | 'contain';
-  opacity: number;
-  darken: number;
-  snapshotIntervalMs: number;
-  symbologyBrightness: number;
-}
-
-const STORAGE_KEY = 'glareshield_hud_video_config';
-
-const DEFAULT_HUD_VIDEO_CONFIG: HudVideoConfig = {
-  enabled: false,
-  url: '',
-  type: 'mjpeg',
-  fit: 'cover',
-  opacity: 1.0,
-  darken: 0.2,
-  snapshotIntervalMs: 200,
-  symbologyBrightness: 1.0,
-  whepToken: '',
-};
 
 /**
  * A text field that applies its value when you leave it or press Enter, not on every keystroke: a stream address
@@ -86,32 +60,6 @@ function lerpColor(r: number, g: number, b: number, whiteness: number, a?: numbe
   return `rgb(${nr}, ${ng}, ${nb})`;
 }
 
-function loadHudVideoConfig(): HudVideoConfig {
-  if (typeof window === 'undefined') return DEFAULT_HUD_VIDEO_CONFIG;
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return DEFAULT_HUD_VIDEO_CONFIG;
-    const parsed = JSON.parse(raw);
-    return {
-      ...DEFAULT_HUD_VIDEO_CONFIG,
-      ...parsed,
-      symbologyBrightness:
-        typeof parsed.symbologyBrightness === 'number'
-          ? Math.max(0.1, Math.min(2.0, parsed.symbologyBrightness))
-          : DEFAULT_HUD_VIDEO_CONFIG.symbologyBrightness,
-    };
-  } catch {
-    return DEFAULT_HUD_VIDEO_CONFIG;
-  }
-}
-
-function saveHudVideoConfig(cfg: HudVideoConfig) {
-  if (typeof window === 'undefined') return;
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(cfg));
-  } catch {}
-}
-
 export const HudWidget: React.FC = () => {
   // In a Cockpit pane: fill it (no minimum heights; lists scroll inside).
   const inPane = useInPane();
@@ -137,7 +85,8 @@ export const HudWidget: React.FC = () => {
     lastTime: 0,
   });
 
-  const [videoConfig, setVideoConfig] = useState<HudVideoConfig>(loadHudVideoConfig);
+  // Shared with every HUD, and switched with the profile (hudVideoStore).
+  const videoConfig = useHudVideo((s) => s.config);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [cameraStatus, setCameraStatus] = useState<CameraStatus>({ state: 'connecting', method: 'img' });
   const [cameraReconnectKey, setCameraReconnectKey] = useState(0);
@@ -212,13 +161,7 @@ export const HudWidget: React.FC = () => {
     };
   }, []);
 
-  const handleUpdateConfig = (updates: Partial<HudVideoConfig>) => {
-    setVideoConfig((prev) => {
-      const next = { ...prev, ...updates };
-      saveHudVideoConfig(next);
-      return next;
-    });
-  };
+  const handleUpdateConfig = (updates: Partial<HudVideoConfig>) => updateHudVideo(updates);
 
   // Register subscription for high-frequency attitude, VFR, NAV_CONTROLLER and IMU. (STATUSTEXT needs no request:
   // the autopilot sends it whenever it has something to say.)

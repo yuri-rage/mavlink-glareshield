@@ -4,6 +4,7 @@ export {};
 const lib = await import('../src/lib/profileLibrary.ts');
 
 const failures: string[] = [];
+const j = (x: unknown) => JSON.stringify(x);
 const check = (name: string, ok: boolean, detail = '') => {
   console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${detail})` : ''}`);
   if (!ok) failures.push(name);
@@ -76,6 +77,42 @@ check('link label', lib.linkLabel({ category: 'rover', systemId: 2 }) === 'Rover
   check(
     'withActiveProfile: only the active entry changes',
     kept.entries[1].profile.name === 'Edited' && kept.entries[0] === s.entries[0]
+  );
+}
+
+// The HUD video stream kept with an entry
+{
+  const current = prof('Current');
+  const stream = {
+    enabled: true,
+    url: 'http://cam/stream',
+    type: 'whep',
+    whepToken: 't',
+    fit: 'contain',
+    snapshotIntervalMs: 500,
+  };
+  const s = lib.sanitizeLibrary(
+    {
+      activeId: 'a',
+      entries: [
+        { ...e('a'), video: stream },
+        { ...e('b'), video: { enabled: 'yes' } },
+        { ...e('c'), video: { enabled: false, url: '', type: 'bogus' } },
+      ],
+    },
+    current
+  );
+  check('video: a valid stream kept', j(s.entries[0].video) === j(stream));
+  check('video: one that is not a stream dropped', s.entries[1].video === undefined);
+  check('video: an unknown transport becomes MJPEG', (s.entries[2].video as any).type === 'mjpeg');
+  const kept = lib.withActiveProfile(s, prof('Edited'), { ...stream, url: 'http://other' } as any);
+  check(
+    'withActiveProfile: the active entry takes the stream as it is now',
+    (kept.entries[0].video as any).url === 'http://other'
+  );
+  check(
+    'withActiveProfile: no stream given, the stored one kept',
+    (lib.withActiveProfile(s, prof('X')).entries[0].video as any).url === 'http://cam/stream'
   );
 }
 
