@@ -6,7 +6,7 @@
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 
-import { isRebindable, openTileMenu } from '../../lib/tileRebind';
+import { isRebindable, openTileMenu, tileFrom } from '../../lib/tileRebind';
 import { valueSampler } from '../../lib/valueSampler';
 import type { AlertState, BindingReading, UnitSystem } from '../../lib/widgetValues';
 import { messageRateManager } from '../../mavlink/rateManager';
@@ -37,19 +37,23 @@ valueSampler.setStateGetter(() => useTelemetryStore.getState());
 const STACK_BELOW_PX = 360;
 
 /**
- * A tile showing one value (a composite's panel, or a single-value widget): marked for the Edit Mode overlays to find
- * (tileAt), and its right-click (or a long press on touch) offers to change the value.
+ * A tile (a composite's panel, or a single widget): marked for the Edit Mode overlays to find (tileAt), and its
+ * right-click (or a long press on touch) opens the tile menu: change a value when it shows any, open the editor. A
+ * right-click something inside has already handled (a built-in map's own menu) is left alone.
  */
 function rebindProps(def: CustomWidgetDefinition, panelIndex: number | null) {
   const target = panelIndex === null ? (def.displayType === 'composite' ? undefined : def) : def.panels?.[panelIndex];
-  if (!isRebindable(target as WidgetPanelDefinition | undefined)) return {};
+  if (!target) return {};
   return {
     'data-rebind-widget': def.id,
     'data-rebind-panel': panelIndex === null ? '' : String(panelIndex),
+    'data-rebind-values': String(isRebindable(target as WidgetPanelDefinition)),
     onContextMenu: (e: React.MouseEvent) => {
+      if (e.defaultPrevented) return;
       e.preventDefault();
       e.stopPropagation();
-      openTileMenu(e.clientX, e.clientY, { widgetId: def.id, panelIndex });
+      const t = tileFrom(e.target);
+      openTileMenu(e.clientX, e.clientY, t ?? { widgetId: def.id, panelIndex });
     },
   };
 }

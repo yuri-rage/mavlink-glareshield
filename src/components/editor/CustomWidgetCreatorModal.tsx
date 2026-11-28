@@ -46,6 +46,8 @@ interface CustomWidgetCreatorModalProps {
   isOpen: boolean;
   onClose: () => void;
   initialWidget?: CustomWidgetDefinition | null;
+  /** A composite's panel to start on (from a tile's menu); the first otherwise. */
+  initialPanel?: number | null;
 }
 
 const TELEMETRY_TYPES: WidgetDisplayType[] = [
@@ -102,6 +104,7 @@ export const CustomWidgetCreatorModal: React.FC<CustomWidgetCreatorModalProps> =
   isOpen,
   onClose,
   initialWidget,
+  initialPanel,
 }) => {
   const { saveCustomWidget, addWidgetToActiveTab } = useDashboardStore();
   const isEditing = Boolean(initialWidget);
@@ -327,10 +330,11 @@ export const CustomWidgetCreatorModal: React.FC<CustomWidgetCreatorModalProps> =
       const list = (w.panels ?? []).length
         ? (w.panels ?? []).map((p) => ({ ...p }))
         : [{ displayType: 'stat-card' as const }];
+      const start = initialPanel != null && initialPanel >= 0 && initialPanel < list.length ? initialPanel : 0;
       setIsComposite(true);
       setPanels(list);
-      setSelected(0);
-      loadPanel(list[0]);
+      setSelected(start);
+      loadPanel(list[start]);
     } else {
       setIsComposite(false);
       setPanels([]);

@@ -196,13 +196,16 @@ export const ValueListPanel: React.FC<PanelProps> = ({ bindings, readings }) => 
       const level = evaluateAlert(r?.base ?? null, b);
       return (
         <React.Fragment key={`${b.messageName}.${b.fieldName}.${i}`}>
+          {/* data-rebind-value: a right-click on the row changes this value (tileRebind). */}
           <span
+            data-rebind-value={i}
             className={`truncate text-zinc-400 ${r?.stale ? 'opacity-40' : ''}`}
             title={`${b.messageName}.${b.fieldName}`}
           >
             {seriesLabel(b)}
           </span>
           <span
+            data-rebind-value={i}
             className={`text-right font-bold ${r?.stale ? 'opacity-40' : ''} ${
               level === 'crit' ? 'text-red-400' : level === 'warn' ? 'text-amber-300' : 'text-zinc-100'
             }`}

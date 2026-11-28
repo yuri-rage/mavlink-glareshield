@@ -1,5 +1,6 @@
-// Changing the value a tile shows (src/lib/tileRebind.ts): the right-click menu on a tile, and the dialog that picks
-// the value (the custom widget editor's value picker, BindingEditor), with the tile's title. Mounted once (App).
+// Changing a value a tile shows (src/lib/tileRebind.ts): the right-click menu on a tile, and the dialog that picks
+// the value (the custom widget editor's value picker, BindingEditor), with the tile's title. A tile with several
+// values picks which one first. Mounted once (App).
 
 import React, { useEffect, useRef, useState } from 'react';
 
@@ -39,21 +40,31 @@ export const RebindDialog: React.FC = () => {
   );
   const saveCustomWidget = useDashboardStore((s) => s.saveCustomWidget);
   const current = editing ? tileValue(def, editing.panelIndex) : null;
+  // Which of the tile's values is being changed (an index into current.values), and its edited binding.
+  const [which, setWhich] = useState(0);
   const [binding, setBinding] = useState<WidgetDataBinding | null>(null);
   const [title, setTitle] = useState('');
   const { catalog, observed } = useBindingCatalog(editing !== null);
 
-  // Each opening starts from the tile as it is.
+  // Each opening starts from the tile as it is, on the value it was opened on (a value list's row).
   useEffect(() => {
-    setBinding(current ? { ...current.binding } : null);
+    const start = Math.min(Math.max(editing?.value ?? 0, 0), Math.max((current?.values.length ?? 1) - 1, 0));
+    setWhich(start);
+    setBinding(current ? { ...current.values[start].binding } : null);
     setTitle(current?.title ?? '');
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [editing?.widgetId, editing?.panelIndex]);
+  }, [editing?.widgetId, editing?.panelIndex, editing?.value]);
 
-  if (!editing || !def || !current || !binding) return null;
+  if (!editing || !def || !current || !binding || !current.values[which]) return null;
   const type = current.displayType;
+  const several = current.values.length > 1;
+  // Another value: what was edited on this one is dropped (Save keeps one value's change at a time).
+  const pick = (i: number) => {
+    setWhich(i);
+    setBinding({ ...current.values[i].binding });
+  };
   const save = () => {
-    saveCustomWidget(rebindTile(def, editing.panelIndex, binding, title));
+    saveCustomWidget(rebindTile(def, editing.panelIndex, current.values[which].slot, binding, title));
     closeRebind();
   };
 
@@ -71,6 +82,30 @@ export const RebindDialog: React.FC = () => {
           </span>
           <Input value={title} onChange={(e) => setTitle(e.target.value)} className="text-xs" />
         </label>
+        {several && (
+          <div className="space-y-1">
+            <span className="text-xs font-medium text-zinc-300">Value to change</span>
+            <div className="flex flex-wrap gap-1" role="radiogroup" aria-label="Value to change">
+              {current.values.map((v, i) => (
+                <button
+                  key={v.slot}
+                  type="button"
+                  role="radio"
+                  aria-checked={i === which}
+                  onClick={() => pick(i)}
+                  title={`${v.binding.messageName}.${v.binding.fieldName}`}
+                  className={`max-w-full truncate rounded border px-2 py-0.5 font-mono text-[11px] ${
+                    i === which
+                      ? 'border-sky-500 bg-sky-500/15 text-sky-200'
+                      : 'border-zinc-700 text-zinc-400 hover:border-zinc-500 hover:text-zinc-200'
+                  }`}
+                >
+                  {v.binding.label?.trim() || v.binding.fieldName}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
         <BindingEditor
           value={binding}
           onChange={(next) => setBinding((prev) => (prev ? forNewValue(prev, next) : next))}
@@ -78,7 +113,7 @@ export const RebindDialog: React.FC = () => {
           observed={observed}
           showRange={type === 'gauge-radial' || type === 'gauge-linear'}
           showThresholds={type !== 'compass-rose'}
-          showLabel={type === 'sparkline'}
+          showLabel={type === 'sparkline' || type === 'value-list' || several}
           showColor={type === 'sparkline'}
           onMessagePicked={(msg) => setBinding((b) => (b ? { ...b, ...messageDefaults(msg) } : b))}
         />
@@ -92,7 +127,7 @@ export const RebindDialog: React.FC = () => {
               type="button"
               onClick={() => {
                 closeRebind();
-                openEditor(def.id);
+                openEditor(def.id, editing.panelIndex);
               }}
               className="text-[11px] text-sky-300 hover:text-sky-200 hover:underline"
             >
@@ -115,10 +150,19 @@ export const RebindDialog: React.FC = () => {
   );
 };
 
-/** The right-click menu on a tile: change its value, or open the widget in the full editor. */
+/** The right-click menu on a tile: change a value (when it shows any), or open the widget in the full editor. */
 export const TileContextMenu: React.FC = () => {
   const menu = useRebindStore((s) => s.menu);
   const openEditor = useRebindStore((s) => s.openEditor);
+  const hasValues = useDashboardStore(
+    // A boolean, not tileValue's fresh object, so the selector's result is stable between renders.
+    (s) =>
+      !!menu &&
+      tileValue(
+        s.profile.customWidgets.find((w) => w.id === menu.tile.widgetId),
+        menu.tile.panelIndex
+      ) !== null
+  );
   const ref = useRef<HTMLDivElement | null>(null);
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
 
@@ -158,18 +202,20 @@ export const TileContextMenu: React.FC = () => {
       className="fixed z-[1200] w-52 rounded-lg border border-zinc-700 bg-zinc-900/95 p-1 font-sans shadow-xl backdrop-blur-sm"
       onContextMenu={(e) => e.preventDefault()}
     >
-      <MenuItem
-        icon={<Repeat className="h-3.5 w-3.5 text-sky-400" />}
-        label="Change value…"
-        onClick={() => openRebind(menu.tile)}
-      />
+      {hasValues && (
+        <MenuItem
+          icon={<Repeat className="h-3.5 w-3.5 text-sky-400" />}
+          label="Change value…"
+          onClick={() => openRebind(menu.tile)}
+        />
+      )}
       {openEditor && (
         <MenuItem
           icon={<Pencil className="h-3.5 w-3.5" />}
           label="Edit widget…"
           onClick={() => {
             closeTileMenu();
-            openEditor(menu.tile.widgetId);
+            openEditor(menu.tile.widgetId, menu.tile.panelIndex);
           }}
         />
       )}

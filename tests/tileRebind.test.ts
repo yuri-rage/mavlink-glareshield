@@ -1,7 +1,7 @@
-// Changing a tile's value (src/lib/tileRebind.ts): which tiles show one value and can be rebound, what they show
-// now, and that a rebind changes only that tile (in a composite) or the widget itself (a single-value widget).
+// Changing a tile's value (src/lib/tileRebind.ts): which tiles show values and can be rebound, what they show now,
+// and that a rebind changes only that value of that tile (in a composite) or of the widget itself (a single widget).
 export {};
-const { isRebindable, tileValue, rebindTile } = await import('../src/lib/tileRebind.ts');
+const { isRebindable, tileValue, rebindTile, panelValues } = await import('../src/lib/tileRebind.ts');
 
 const failures: string[] = [];
 const check = (name: string, ok: boolean, detail = '') => {
@@ -26,17 +26,35 @@ const composite: any = {
 };
 
 check('a stat card with one value: rebindable', isRebindable(composite.panels[0]));
-check('a value list with several: not', !isRebindable(composite.panels[1]));
+check('a value list with several: rebindable', isRebindable(composite.panels[1]));
 check('a built-in widget: not', !isRebindable(composite.panels[2]));
 check('a command button: not', !isRebindable(composite.panels[3]));
-check('several gauges in one panel: not', !isRebindable(composite.panels[4]));
+check('several gauges in one panel: rebindable', isRebindable(composite.panels[4]));
+check(
+  'a stat card shows its first value only',
+  panelValues({ displayType: 'stat-card', binding: volt, bindings: [speed] } as any).length === 1
+);
+check(
+  'an unset value is left out, the slots kept',
+  JSON.stringify(
+    panelValues({ displayType: 'value-list', binding: volt, bindings: [{ messageName: '' }, speed] } as any).map(
+      (v: any) => v.slot
+    )
+  ) === '[0,2]'
+);
 
 const v = tileValue(composite, 0);
-check("a tile's value and title", v?.binding.fieldName === 'voltage_battery' && v.title === 'Voltage');
+check("a tile's value and title", v?.values[0].binding.fieldName === 'voltage_battery' && v.title === 'Voltage');
 check('a composite as a whole: no single value', tileValue(composite, null) === null);
-check('a tile that is not rebindable: none', tileValue(composite, 1) === null);
+check('a tile that shows no value: none', tileValue(composite, 3) === null && tileValue(composite, 2) === null);
+check(
+  "a value list's values, in order",
+  tileValue(composite, 1)
+    ?.values.map((x: any) => x.binding.fieldName)
+    .join() === 'voltage_battery,groundspeed'
+);
 
-const after = rebindTile(composite, 0, speed, 'Speed');
+const after = rebindTile(composite, 0, 0, speed, 'Speed');
 check(
   'rebind: that tile shows the new value and title',
   after.panels![0].binding!.fieldName === 'groundspeed' && after.panels![0].title === 'Speed'
@@ -45,9 +63,19 @@ check('rebind: its other settings stay (width)', after.panels![0].span === 4);
 check('rebind: the other panels are untouched', after.panels![1] === composite.panels[1] && after.panels!.length === 5);
 check('rebind: the original definition is not changed', composite.panels[0].binding.fieldName === 'voltage_battery');
 
+const alt = { messageName: 'VFR_HUD', fieldName: 'alt', unit: 'm' };
+const second = rebindTile(composite, 1, 1, alt, 'Several');
+check(
+  "rebind a list's second value: only that one changes",
+  second.panels![1].binding!.fieldName === 'voltage_battery' &&
+    second.panels![1].bindings!.length === 1 &&
+    second.panels![1].bindings![0].fieldName === 'alt' &&
+    composite.panels[1].bindings[0].fieldName === 'groundspeed'
+);
+
 const single: any = { id: 's', name: 'Bus Voltage', category: 'telemetry', displayType: 'stat-card', binding: volt };
 check('a single-value widget: rebindable as a whole', tileValue(single, null)?.title === 'Bus Voltage');
-const s2 = rebindTile(single, null, speed, '');
+const s2 = rebindTile(single, null, 0, speed, '');
 check(
   'a single widget: new value; an empty name keeps the old',
   s2.binding!.fieldName === 'groundspeed' && s2.name === 'Bus Voltage'
