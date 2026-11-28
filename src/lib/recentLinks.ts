@@ -87,3 +87,37 @@ export function saveRecentLinks(list: RecentLink[]) {
     else localStorage.removeItem(STORAGE_KEY);
   } catch {}
 }
+
+/**
+ * How well `query` matches `text` as a fuzzy find: its characters in order, not necessarily together (case ignored).
+ * Higher is better: runs of adjacent characters and a match at the start or after a separator (`/`, `:`, `.`) count
+ * extra, and a shorter text wins a tie. null when they don't all appear in order; an empty query matches everything.
+ */
+export function fuzzyScore(query: string, text: string): number | null {
+  const q = query.trim().toLowerCase();
+  if (!q) return 0;
+  const t = text.toLowerCase();
+  let score = 0;
+  let at = 0;
+  let prev = -2;
+  for (const ch of q) {
+    const i = t.indexOf(ch, at);
+    if (i < 0) return null;
+    score += 1;
+    if (i === prev + 1) score += 2;
+    if (i === 0 || '/:.@ '.includes(t[i - 1])) score += 1.5;
+    prev = i;
+    at = i + 1;
+  }
+  return score - t.length * 0.01;
+}
+
+/** The entries matching `query`, best first (all of them, newest first, for an empty query). */
+export function fuzzyFilter<T>(items: T[], query: string, text: (item: T) => string): T[] {
+  if (!query.trim()) return items;
+  return items
+    .map((item, i) => ({ item, i, score: fuzzyScore(query, text(item)) }))
+    .filter((m): m is { item: T; i: number; score: number } => m.score !== null)
+    .sort((a, b) => b.score - a.score || a.i - b.i)
+    .map((m) => m.item);
+}
