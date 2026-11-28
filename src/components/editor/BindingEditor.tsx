@@ -65,6 +65,16 @@ export interface BindingEditorProps {
   title?: string;
 }
 
+/**
+ * Another message or field: what said how to read the old one is dropped, so it can't silently misread the new one
+ * (a stale `bit` reads a count of 10 as 0; a mV multiplier scales a satellite count). Its range, thresholds, unit,
+ * label and color stay: they're often set before the field is picked, and are in plain view to change.
+ */
+export function forAnotherField(b: WidgetDataBinding): WidgetDataBinding {
+  const { bit: _bit, multiplier: _multiplier, offset: _offset, unitKind: _unitKind, ...rest } = b;
+  return rest;
+}
+
 export const BindingEditor: React.FC<BindingEditorProps> = ({
   value,
   onChange,
@@ -78,7 +88,12 @@ export const BindingEditor: React.FC<BindingEditorProps> = ({
   onRemove,
   title,
 }) => {
-  const set = (patch: Partial<WidgetDataBinding>) => onChange({ ...value, ...patch });
+  const set = (patch: Partial<WidgetDataBinding>) => {
+    const next = { ...value, ...patch };
+    onChange(
+      next.messageName !== value.messageName || next.fieldName !== value.fieldName ? forAnotherField(next) : next
+    );
+  };
   const messages = Object.keys(catalog).sort((a, b) => {
     const oa = observed.has(a) ? 0 : 1;
     const ob = observed.has(b) ? 0 : 1;
