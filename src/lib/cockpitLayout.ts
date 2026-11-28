@@ -539,6 +539,75 @@ const replaceNode = (
 };
 
 /**
+ * A composite's panels as panes, arranged as the card arranged them: rows of panels by their widths in twelfths (a
+ * row holds up to 12), each row's panes side by side sized by those widths, the rows stacked evenly. One row is
+ * just that row; one panel just its pane.
+ */
+export function compositePaneNode(spans: number[], ids: string[]): CockpitNode {
+  const rows: { ids: string[]; spans: number[] }[] = [];
+  let row: { ids: string[]; spans: number[] } = { ids: [], spans: [] };
+  let used = 0;
+  ids.forEach((id, i) => {
+    const span = Math.max(1, Math.min(12, Math.round(spans[i] ?? 12)));
+    if (row.ids.length && used + span > 12) {
+      rows.push(row);
+      row = { ids: [], spans: [] };
+      used = 0;
+    }
+    row.ids.push(id);
+    row.spans.push(span);
+    used += span;
+  });
+  if (row.ids.length) rows.push(row);
+  const rowNode = (r: { ids: string[]; spans: number[] }): CockpitNode =>
+    r.ids.length === 1
+      ? { pane: r.ids[0] }
+      : { split: 'row', children: r.ids.map((id) => ({ pane: id })), sizes: normalizeSizes(r.spans, r.ids.length) };
+  if (rows.length === 1) return rowNode(rows[0]);
+  return { split: 'column', children: rows.map(rowNode), sizes: normalizeSizes(null, rows.length) };
+}
+
+/** How deep a tree goes (a lone pane is 0). */
+function treeDepth(n: CockpitNode): number {
+  return isPane(n) ? 0 : 1 + Math.max(0, ...n.children.map(treeDepth));
+}
+
+/** How deep the pane `id` sits in the tree (the root is 0), or null when it isn't there. */
+function paneDepth(n: CockpitNode, id: string, depth = 0): number | null {
+  if (isPane(n)) return n.pane === id ? depth : null;
+  for (const c of n.children) {
+    const d = paneDepth(c, id, depth + 1);
+    if (d !== null) return d;
+  }
+  return null;
+}
+
+/**
+ * Whether the pane `id` can become `node` (a composite's panels): it is a pane of the layout, and the result stays
+ * within MAX_DEPTH and MAX_PANES (a layout past them is trimmed as it loads, losing panes).
+ */
+export function canReplaceWithTree(layout: CockpitLayout | undefined, id: string, node: CockpitNode): boolean {
+  if (!layout?.root) return false;
+  const depth = paneDepth(layout.root, id);
+  if (depth === null) return false;
+  const added = isPane(node) ? 1 : panesInOrder({ header: null, root: node }).length;
+  return depth + treeDepth(node) <= MAX_DEPTH && panesInOrder(layout).length - 1 + added <= MAX_PANES;
+}
+
+/** The layout with the pane `id` replaced by `node`, in its place and size. */
+export function replacePaneWithTree(layout: CockpitLayout, id: string, node: CockpitNode): CockpitLayout {
+  if (!layout.root) return layout;
+  return {
+    ...layout,
+    root: replaceNode(
+      layout.root,
+      (n) => isPane(n) && n.pane === id,
+      () => node
+    ),
+  };
+}
+
+/**
  * The layout with `newId` put beside, above or below the pane `targetId`, which gives up half its room. Next to a
  * pane in a split of the same direction it becomes a sibling (no deeper nesting), else the pane becomes a split.
  */
