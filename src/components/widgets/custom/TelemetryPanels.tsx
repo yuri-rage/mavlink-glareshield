@@ -109,10 +109,7 @@ export const StatPanel: React.FC<PanelProps> = (props) => {
         : fitFontPx({ w: room.w, h: Infinity }, ems, { min: 20, max: 48 })
   );
   return (
-    <div
-      ref={ref}
-      className={`${inPane ? 'py-1' : 'py-2'} text-center transition-opacity ${props.staleAll ? 'opacity-40' : ''}`}
-    >
+    <div ref={ref} className={`py-1 text-center transition-opacity ${props.staleAll ? 'opacity-40' : ''}`}>
       <div
         className={`${fontPx ? '' : inPane ? 'text-2xl' : 'text-3xl'} font-mono font-bold leading-tight ${props.scheme.valueText}`}
         style={fontPx ? { fontSize: fontPx } : undefined}
@@ -159,10 +156,19 @@ export const RadialGaugePanel: React.FC<PanelProps> = (props) => {
   // Outside a container cqw is the viewport's, so the 190 px applies as before.
   const sweep = props.def.gauge?.sweep ?? 240;
   const dialRatio = (VIEW_HEIGHT[sweep] ?? 160) / 232;
+  // The readout follows the card's value size (it doesn't set it: a small dial mustn't shrink the card's numbers),
+  // up to as large as the dial has room for between its pivot and the arc's ends (32 units, 28 for a half circle).
+  // On screen a viewBox unit is the dial's scale: the box's width over 232, or its height over the viewBox's.
+  const { ref, room } = usePanelRoom<HTMLDivElement>(!multi);
+  const unitPx = room ? Math.min(room.w / 232, room.h / (VIEW_HEIGHT[sweep] ?? 160)) : null;
+  const maxUnits = sweep === 180 ? 28 : 32;
+  const readoutPx = useSharedFont(unitPx ? maxUnits * unitPx : null, false);
+  const readoutSize = unitPx && readoutPx ? Math.max(20, readoutPx / unitPx) : null;
   return (
     // The dial is absolutely positioned so it fits the card instead of sizing it: the card's height comes from its
     // row (neighboring widgets, or the row-height setting), with a modest minimum.
     <div
+      ref={ref}
       className={`relative flex-1 ${multi && items.length > 4 ? 'min-h-[240px]' : ''}`}
       // In a Cockpit pane (fixed height) it may shrink further when space is short; with room it still grows.
       style={
@@ -185,6 +191,7 @@ export const RadialGaugePanel: React.FC<PanelProps> = (props) => {
           accent={props.accentHex}
           secondary={secondaryView(props.bindings, props.readings)}
           dimmed={props.staleAll}
+          readoutSize={readoutSize}
         />
       )}
     </div>
@@ -587,7 +594,7 @@ export const LedPanel: React.FC<PanelProps> = (props) => {
   return (
     <div
       ref={ref}
-      className={`flex items-center py-2 ${inPane ? 'justify-center' : 'gap-3'}`}
+      className={`flex items-center py-1 ${inPane ? 'justify-center' : 'gap-3'}`}
       style={fontPx ? { gap: Math.round(fontPx * 0.5) } : undefined}
     >
       <div
