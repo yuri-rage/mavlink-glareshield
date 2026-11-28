@@ -21,12 +21,12 @@ Designed to remove the "glare" from more fully featured GCS applications and foc
 - **Flight display**: a canvas HUD (attitude, speed and altitude tapes, heading, an optional low-latency camera feed behind it) and a moving map with the vehicle, home, its trail, the mission, fences and rally points.
 - **Arming and modes**: slide-to-arm, flight modes, quick actions (Takeoff with a checklist, Auto, Loiter, RTL, Land), and guided actions from the map: fly here, orbit, change altitude and speed, pause, set home. Anything consequential asks first, naming what will happen.
 - **Mission planning**: edit missions, geofences and rally points on the map, with checks as you go (route against the fence, altitude over terrain), an altitude profile, undo/redo, and QGC `.plan` / `.waypoints` / ArduPilot `.dat` files.
-- **Dashboard**: tabs of widgets, either a scrolling grid (**Flow**) or panes that fill the window with no scrolling (**Cockpit**), with presets, drag-to-arrange, and a second layout for ultrawide screens. Phones get the same widgets stacked.
+- **Dashboard**: tabs of widgets, either a scrolling grid (**Flow**) or panes that fill the window with no scrolling (**Cockpit**), with presets, drag-to-arrange, and a second layout for ultrawide screens. Phones get the same widgets stacked. Keep several dashboards as profiles, switched by hand or by the vehicle selected, each with its own HUD video.
 - **Maps offline**: keep the imagery you've browsed, download areas from your own tile server, import MBTiles, and store terrain for use without internet.
 - **Awareness**: ADS-B traffic with warnings, terrain data (served to the vehicle and used for planning), several vehicles on one link, battery / GNSS / EKF / vibration health, and spoken alerts.
 - **Parameters and logs**: the full parameter list with metadata and search, comparing against a `.param` file with verified writes, onboard (DataFlash) log download, and telemetry logs (`.tlog`) recorded in the browser.
 - **Fast MAVLink and MAVFTP**: in-browser MAVLink framing, MAVFTP for parameters, missions and logs with item-by-item fallback, and RTK / NTRIP corrections to the vehicle.
-- **Custom widgets**: declarative JSON widgets (gauges, charts, LEDs, switches, sliders, parameter controls), safe from arbitrary code.
+- **Custom widgets**: declarative JSON widgets (gauges, charts, LEDs, signal bars, switches, sliders, parameter controls), safe from arbitrary code.
 
 📖 **[User Guide](docs/user-guide.md)**: how to use all of the above.
 
@@ -114,7 +114,7 @@ Pushes to `master` run `.github/workflows/ci.yml`: unit tests, bridge tests and 
 
 ## Custom Widgets
 
-Custom widgets are declarative JSON definitions, safe from arbitrary code execution. Build them in **Edit Mode → Add Widget → Build a custom widget** (with a live preview), or import a `.widget.json` file. They can show one value or several, as stat cards, value lists, radial and linear gauges (including several gauges in one card, each with its own scale), time-series charts, compass roses, bar groups and LEDs. They can also send commands, switch relays and servos, and read and write parameters. Imported widgets always ask for confirmation before sending anything.
+Custom widgets are declarative JSON definitions, safe from arbitrary code execution. Build them in **Edit Mode → Add Widget → Build a custom widget** (with a live preview), or import a `.widget.json` file. They can show one value or several, as stat cards, value lists, radial and linear gauges (including several gauges in one card, each with its own scale), time-series charts, compass roses, bar groups, LEDs and signal bars. They can also send commands, switch relays and servos, and read and write parameters. Imported widgets always ask for confirmation before sending anything.
 
 ```json
 {

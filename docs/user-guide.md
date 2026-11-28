@@ -131,13 +131,16 @@ actions below the drags):
   one hidden on the tab.
 - **Replace…**: swap the pane with another, or show a different widget in it.
 - **Edit custom widget** (custom widgets): open the custom widget editor. To change just one tile's value, click the tile (or right-click it, in or out of Edit Mode): see [Custom widgets](custom-widgets.md#creating-a-widget-in-the-app).
+- **Split into panes** (composite widgets): each of its panels becomes a pane of its own, arranged as in the card,
+  in every layout of the tab that shows it. The composite stays in the widget library, to place again. Not offered when
+  a layout couldn't take that many panes.
 - **Pin above the panes** (the quick-actions bar): full width, on top.
 - **Hide**: take the widget out of the layout. It stays on the tab, listed under **Not shown in this layout**, with
   **Show** to bring it back.
 - **Delete…**: remove the widget from the tab.
 
-A custom widget fills its pane: a composite's rows share the pane's height and its values grow with the room. One
-too tall for its pane scrolls inside its card.
+A custom widget fills its pane: a composite's rows share the pane's height and its values grow with the room, at one
+size across the card. One too tall for its pane scrolls inside its card.
 
 If an edit would make the layout too big for the window, the tab is shown stacked while you edit it, with the same
 controls, so you can hide or delete what you just added. While editing, the editor's own bars don't count against the
@@ -175,10 +178,27 @@ standard layout and starts editing it.
 
 ### Profiles and backup
 
-**Profiles & Backup** (Edit Mode) exports the whole dashboard (tabs, layouts, custom widgets) as a JSON file and
-imports one. An imported profile is checked first: anything in it that can act on the vehicle (custom widgets that send
-commands or write parameters, built-in controls) is listed before you accept it, and imported custom widgets always ask
-for confirmation before sending anything.
+A **profile** is a whole dashboard: its tabs, layouts and custom widgets. Glareshield starts with one, **Glareshield
+Default**, and can keep several in this browser, for different vehicles or jobs.
+
+- **Profiles & Backup** (Edit Mode, or **Manage profiles…** in the profile menu) lists them: **Switch to** one,
+  rename it, delete it, or **Save as new profile** to keep the dashboard as it is under a new name and carry on
+  editing the copy.
+- Once there are two, a **profile menu** sits beside the Edit Mode button (just its icon on a narrow screen): one
+  click switches.
+- **Linked to a vehicle**: give a profile a kind of vehicle (copter, plane, rover or boat, sub, tracker), a system ID,
+  or both. When that vehicle becomes the selected one (on connecting, or picking another vehicle on the link), its
+  profile is switched to, with a notice under the profile menu and **Undo**. A profile linked to both must match
+  both, and a system ID counts more than a kind of vehicle. It never switches in Edit Mode, and only when the vehicle
+  changes, so a profile you picked by hand stays.
+- **Video goes with the profile**: each profile keeps its own HUD video stream (see [Video in the HUD](#video-in-the-hud)).
+  Units, the link and your other settings stay as they are.
+
+The same dialog exports the profile in use as a JSON file and imports one, either **as a new profile** or replacing
+the one in use. An imported profile is checked first: anything in it that can act on the vehicle (custom widgets that
+send commands or write parameters, built-in controls) is listed before you accept it, and imported custom widgets
+always ask for confirmation before sending anything. An exported file doesn't include the video stream (or its
+token).
 
 [`examples/`](../examples/) has widgets to import, such as one for a zero-turn mower.
 
@@ -231,6 +251,9 @@ commanded, of how many. The others show on the map as violet arrows labeled with
   (**Switch to n** / **Keep waiting**), and says so aloud. Glareshield switches by itself only when it has heard one
   vehicle at a time and the silent one was last heard disarmed (a vehicle rebooted with another system ID); never
   when the silent one was armed, or once two have been heard together.
+
+A dashboard profile can follow the vehicle: link a profile to it, and selecting that vehicle switches to it (see
+[Profiles and backup](#profiles-and-backup)).
 
 To run several SITL vehicles, give each its own system ID (`MAV_SYSID` on current ArduPilot, `SYSID_THISMAV` on
 older releases) and point them all at the bridge's UDP port.
@@ -337,7 +360,9 @@ The HUD can show a camera feed behind its symbology. Open the HUD's settings (th
 - **MJPEG Stream (HTTP)**, **Snapshot Polling (JPEG)**, or **HTML5 Video (MP4, HLS where the browser plays it)**.
 
 **Aspect Ratio Fit** (cover or letterbox) and **Video Opacity** set how the feed sits behind the HUD. A stalled feed
-reconnects by itself. To serve a camera over `https` from your own domain, see [Reverse Proxy Setup](reverse-proxy.md).
+reconnects by itself. The stream (on or off, address, format, token, fit) belongs to the dashboard profile, so a
+profile for each vehicle brings that vehicle's camera; opacity, darkening and symbology brightness stay as you set
+them. To serve a camera over `https` from your own domain, see [Reverse Proxy Setup](reverse-proxy.md).
 
 The **Camera** widget (Add Widget → Control) works the vehicle's camera through ArduPilot (`CAM1_TYPE`): **Photo**,
 photos **Every** so many seconds (**Start** / **Stop**), **Record** / **Stop** with the recording time, and **Zoom**
@@ -404,7 +429,7 @@ fields), **RTK / NTRIP** (corrections to the vehicle), and **Gimbal** controls o
 
 | Tab | What's there |
 | :--- | :--- |
-| Link | WebSocket or USB serial, the bridge address, GCS system ID, telemetry rate; Connect / Disconnect; **Pair another device** (when the bridge has a pairing token) |
+| Link | WebSocket or USB serial (in the desktop app also UDP and TCP), the bridge address, GCS system ID, telemetry rate; Connect / Disconnect; **Pair another device** (when the bridge has a pairing token). The address fields list the last links that connected: click one, or type to narrow them |
 | Display | Speed and distance units, altitude reference (AGL / MSL), theme (Dark cockpit / Daylight), content width. In the desktop app, the title bar (Standard or Auto-hide) |
 | Alerts | Chimes, voice callouts (a neural voice, or the device's own), waypoint announcements. The neural voice downloads once (about 80 MB with its runtime) and then works offline |
 | Traffic & terrain | ADS-B display, warnings and limits; terrain data and planning clearance |
