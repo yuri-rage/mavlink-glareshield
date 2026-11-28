@@ -34,6 +34,7 @@ import {
 } from '../lib/profileLibrary';
 import { sanitizeWidgetDefinition } from '../lib/widgetValidation';
 import { CockpitLayout, CustomWidgetDefinition, DashboardProfile, DashboardTab, PlacedWidget } from '../types/widget';
+import { streamOf, updateHudVideo, useHudVideo } from './hudVideoStore';
 
 /**
  * The default dashboard, "Glareshield Default": three Cockpit tabs and a Flow tab. Familiar to Mission Planner users (HUD
@@ -1008,6 +1009,9 @@ const initialProfile = loadInitialProfile();
 const initialLibrary = sanitizeLibrary(loadLibraryRaw(), initialProfile);
 saveLibrary(initialLibrary);
 
+/** The HUD's video stream as it is now (kept with the profile in use when another is switched to). */
+const currentStream = () => streamOf(useHudVideo.getState().config);
+
 /** What the dashboard shows when a profile becomes the current one: its first tab, out of Edit Mode. */
 function showProfile(profile: DashboardProfile) {
   return {
@@ -1464,9 +1468,11 @@ export const useDashboardStore = create<DashboardState>((set, get) => ({
     const target = library.entries.find((e) => e.id === id);
     if (!target || id === library.activeId) return;
     const next = cleanSavedProfile(JSON.parse(JSON.stringify(target.profile)));
-    const lib = { ...withActiveProfile(library, profile), activeId: id };
+    // The profile left keeps the HUD's stream as it is; the one switched to brings its own (if it has one yet).
+    const lib = { ...withActiveProfile(library, profile, currentStream()), activeId: id };
     saveLibrary(lib);
     saveProfileToStorage(next);
+    if (target.video) updateHudVideo(target.video);
     set({ library: lib, ...showProfile(next) });
   },
 
@@ -1478,8 +1484,9 @@ export const useDashboardStore = create<DashboardState>((set, get) => ({
       name: uniqueProfileName(library.entries, name),
       updatedAt: new Date().toISOString(),
     };
-    const kept = withActiveProfile(library, profile);
-    const lib = { activeId: id, entries: [...kept.entries, { id, profile: copy }] };
+    const video = currentStream();
+    const kept = withActiveProfile(library, profile, video);
+    const lib = { activeId: id, entries: [...kept.entries, { id, profile: copy, video }] };
     saveLibrary(lib);
     saveProfileToStorage(copy);
     set({ library: lib, profile: copy });
@@ -1542,7 +1549,7 @@ export const useDashboardStore = create<DashboardState>((set, get) => ({
     const { library, profile } = get();
     const id = newProfileId();
     const named = { ...parsed, name: uniqueProfileName(library.entries, parsed.name || 'Imported profile') };
-    const kept = withActiveProfile(library, profile);
+    const kept = withActiveProfile(library, profile, currentStream());
     const lib = { activeId: id, entries: [...kept.entries, { id, profile: named }] };
     saveLibrary(lib);
     saveProfileToStorage(named);

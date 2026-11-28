@@ -7,6 +7,7 @@
 // entry's copy is brought up to date when another is switched to.
 
 import type { VehicleCategory } from '../mavlink/messages';
+import { sanitizeVideoStream, type HudVideoStream } from '../store/hudVideoStore';
 import type { DashboardProfile } from '../types/widget';
 
 /** Which vehicle a profile is for: a kind of vehicle, a system ID, or both (all must match). */
@@ -20,6 +21,12 @@ export interface ProfileEntry {
   /** Its name is the profile's own `name`. */
   profile: DashboardProfile;
   link?: ProfileLink;
+  /**
+   * The HUD video stream that goes with this profile's vehicle (hudVideoStore): saved as the profile is switched
+   * away from, brought back when it's switched to. Kept here, not in the profile, so an exported profile file never
+   * carries a stream's token.
+   */
+  video?: HudVideoStream;
 }
 
 export interface ProfileLibrary {
@@ -105,7 +112,8 @@ export function sanitizeLibrary(raw: unknown, active: DashboardProfile): Profile
     if (!p || typeof p !== 'object' || !Array.isArray(p.tabs) || p.tabs.length === 0) continue;
     seen.add(r.id);
     const link = sanitizeLink(r.link);
-    entries.push({ id: r.id, profile: p, ...(link ? { link } : {}) });
+    const video = sanitizeVideoStream(r.video);
+    entries.push({ id: r.id, profile: p, ...(link ? { link } : {}), ...(video ? { video } : {}) });
   }
   const wanted = raw && typeof raw === 'object' ? (raw as Record<string, unknown>).activeId : undefined;
   const activeEntry = entries.find((e) => e.id === wanted);
@@ -118,9 +126,19 @@ export function sanitizeLibrary(raw: unknown, active: DashboardProfile): Profile
   return { activeId: activeEntry.id, entries };
 }
 
-/** The library with the active entry holding `profile` (the dashboard as it is now). */
-export function withActiveProfile(lib: ProfileLibrary, profile: DashboardProfile): ProfileLibrary {
-  return { ...lib, entries: lib.entries.map((e) => (e.id === lib.activeId ? { ...e, profile } : e)) };
+/**
+ * The library with the active entry holding `profile` (the dashboard as it is now), and `video` (the HUD's stream
+ * as it is now) when given.
+ */
+export function withActiveProfile(
+  lib: ProfileLibrary,
+  profile: DashboardProfile,
+  video?: HudVideoStream
+): ProfileLibrary {
+  return {
+    ...lib,
+    entries: lib.entries.map((e) => (e.id === lib.activeId ? { ...e, profile, ...(video ? { video } : {}) } : e)),
+  };
 }
 
 /** A name not already taken: `name`, or `name (2)`, `name (3)`… */

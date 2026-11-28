@@ -173,7 +173,8 @@ export const ProfileLibrarySection: React.FC = () => {
       </ul>
       <p className="text-[11px] leading-snug text-zinc-500">
         A profile linked to a vehicle is switched to when that vehicle is selected (on connecting, or picking another
-        vehicle), never in Edit Mode, and with an Undo. The header&apos;s profile menu switches by hand.
+        vehicle), never in Edit Mode, and with an Undo. The header&apos;s profile menu switches by hand. Each profile
+        keeps its own HUD video stream; how the video is shown (opacity, darken, brightness) stays as you set it.
       </p>
       <form
         className="flex items-center gap-1.5 border-t border-zinc-800 pt-2"
