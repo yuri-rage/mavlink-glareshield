@@ -308,8 +308,9 @@ position and is no longer drawn on the map.
 ## Maps and offline use
 
 The map's **View** menu chooses the imagery (**Satellite** or **Street map**), its shape (on a full-width map in a Flow
-tab; in a Cockpit pane the map fills the pane), whether ADS-B traffic is shown, **Fit vehicle and mission**, and
-**Clear flight trace**. The header's crosshair button centers on the vehicle and follows it. While planning, the
+tab; in a Cockpit pane the map fills the pane), whether ADS-B traffic is shown, **Fit vehicle and mission** (the
+waypoints only; fence and rally points count when there's no mission, or while planning that layer), and **Clear
+flight trace**. The header's crosshair button centers on the vehicle and follows it. While planning, the
 planner's maximize button fills the window with the map.
 
 While connected, a strip under the map shows the current waypoint, the distance to it, the cross-track error (how far
