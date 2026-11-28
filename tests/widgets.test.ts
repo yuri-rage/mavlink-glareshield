@@ -604,6 +604,22 @@ check(
     pm.panelAlert(multiG, [a, b], [reading(1), reading(50)]) === 'crit' &&
       pm.panelAlert(multiG, [a, b], [reading(6), reading(1)]) === 'warn'
   );
+  {
+    const rc = values.reservedChars;
+    check(
+      'reservedChars: no range, 2 decimals: room for "10.00"',
+      rc({ messageName: 'X', fieldName: 'y', decimals: 2 }) === 5
+    );
+    check(
+      'reservedChars: a range to 360, no decimals: "360"',
+      rc({ messageName: 'X', fieldName: 'y', decimals: 0, max: 360 }) === 3
+    );
+    check(
+      'reservedChars: a negative range adds the sign',
+      rc({ messageName: 'X', fieldName: 'y', decimals: 1, min: -180, max: 180 }) === 6
+    );
+    check('reservedChars: no binding, nothing', rc(undefined) === 0);
+  }
   const list = { ...base, displayType: 'value-list' as const, binding: a, bindings: [b] };
   check(
     'panelAlert: a value list takes its worst value, not its first',

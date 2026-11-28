@@ -1,6 +1,6 @@
 // Hooks and small pieces shared by the custom widget panels.
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useId, useState, useSyncExternalStore } from 'react';
 
 import { readBinding, type AlertState, type BindingReading, type UnitSystem } from '../../../lib/widgetValues';
 import { mavlinkConnection } from '../../../mavlink/connection';
@@ -97,6 +97,53 @@ export function fitFontPx(
   const byWidth = (room.w * 0.92) / Math.max(ems, 1);
   const byHeight = room.h * heightShare;
   return Math.round(Math.max(min, Math.min(max, byWidth, byHeight)));
+}
+
+/**
+ * One text size for a card's main values (stat cards, LED words, gauge and compass readouts): each panel reports the
+ * size it fits, and all use the smallest, so values in a card read at one height rather than each as large as its
+ * own tile allows. One per card (CustomWidgetRenderer).
+ */
+export class FontShare {
+  private sizes = new Map<string, number>();
+  private subs = new Set<() => void>();
+  private current: number | null = null;
+  set(id: string, px: number | null) {
+    if (px === null) this.sizes.delete(id);
+    else this.sizes.set(id, px);
+    const min = this.sizes.size ? Math.min(...this.sizes.values()) : null;
+    if (min === this.current) return;
+    this.current = min;
+    this.subs.forEach((f) => f());
+  }
+  get = () => this.current;
+  subscribe = (f: () => void) => {
+    this.subs.add(f);
+    return () => {
+      this.subs.delete(f);
+    };
+  };
+}
+
+export const FontShareContext = createContext<FontShare | null>(null);
+const noSubscribe = () => () => {};
+
+/**
+ * The value size to draw at: the panel's own fit (`px`), no larger than the card's shared size. `report: false` reads
+ * the shared size without setting it (an LED's words, which may be a long phrase, follow the values but don't shrink
+ * them). null when `px` is.
+ */
+export function useSharedFont(px: number | null, report = true): number | null {
+  const share = useContext(FontShareContext);
+  const id = useId();
+  useEffect(() => {
+    if (!share || !report) return;
+    share.set(id, px);
+    return () => share.set(id, null);
+  }, [share, id, px, report]);
+  const shared = useSyncExternalStore(share?.subscribe ?? noSubscribe, () => share?.get() ?? null);
+  if (px === null) return null;
+  return shared === null ? px : Math.min(px, shared);
 }
 
 /** Sends a command and tracks the vehicle's COMMAND_ACK (or timeout) for display under the control. */
