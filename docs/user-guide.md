@@ -355,8 +355,8 @@ The HUD can show a camera feed behind its symbology. Open the HUD's settings (th
 
 - **WebRTC (WHEP), low latency** (usually well under a second behind): MediaMTX `http://HOST:8889/STREAM/whep`, or
   go2rtc `http://HOST:1984/api/webrtc?src=STREAM`, with an optional **Bearer token**. The server must allow this page
-  (CORS; MediaMTX and go2rtc do by default) and the browser must reach its WebRTC port (MediaMTX 8189/UDP). Browsers
-  play H.264, VP8, VP9 and AV1 over WebRTC, not H.265.
+  (CORS: MediaMTX does by default; go2rtc needs `api: origin: "*"` in `go2rtc.yaml`) and the browser must reach its
+  WebRTC port (MediaMTX 8189/UDP, go2rtc 8555). Browsers play H.264, VP8, VP9 and AV1 over WebRTC, not H.265.
 - **MJPEG Stream (HTTP)**, **Snapshot Polling (JPEG)**, or **HTML5 Video (MP4, HLS where the browser plays it)**.
 
 **Aspect Ratio Fit** (cover or letterbox) and **Video Opacity** set how the feed sits behind the HUD. A stalled feed

@@ -112,25 +112,25 @@ Neither service needs the vehicle's address up front. Each learns it from the ve
 
 ## 3. Serve the camera through go2rtc
 
-The HUD reads the camera as an MJPEG stream. go2rtc stands between the camera and the proxy for three reasons:
+go2rtc stands between the camera and the proxy for three reasons:
 - **It logs in to the camera,** so no browser needs the camera's password. Browsers also refuse credentials embedded in an image or fetch URL.
-- **It allows cross-origin reads,** which the camera itself doesn't. With CORS allowed, the HUD reads the stream frame by frame, notices a frozen feed within seconds and reconnects. Without it, the HUD falls back to a plain image that can sit frozen on the last frame.
+- **It allows cross-origin reads,** which the camera itself doesn't. `api: origin: "*"` is required for **WebRTC (WHEP)** and lets MJPEG streams be read frame by frame (so a frozen feed is caught within seconds; without it, MJPEG falls back to a plain image that can sit frozen).
 - **One camera connection serves every viewer.** Several browsers or HUDs don't each open their own stream to the camera over HaLow.
 
-A minimal `go2rtc.yaml`:
+A minimal `go2rtc.yaml` (using the camera's H.264 RTSP stream for WebRTC WHEP — lower latency and much lighter on a HaLow link than MJPEG, with zero transcoding):
 
 ```yaml
 api:
   listen: ":1984"
-  origin: "*"   # lets the HUD read the stream with fetch() (CORS)
+  origin: "*"   # required for WHEP and MJPEG fetch() (CORS)
 
 streams:
-  hud: http://<user>:<password>@192.168.1.20/cgi-bin/mjpg/video.cgi?channel=1&subtype=1
+  hud: rtsp://<user>:<password>@192.168.1.20:554/cam/realmonitor?channel=1&subtype=1
 ```
 
-`subtype=1` is the camera's sub stream: lower resolution, and much lighter on a HaLow link than the main stream. To use the camera's H.264 RTSP stream instead, give go2rtc an `rtsp://` source and let it convert to MJPEG with FFmpeg. That costs CPU on the go2rtc container. See the go2rtc README for the source formats.
+`subtype=1` is the camera's sub stream: lower resolution, and lighter on a HaLow link than the main stream (`subtype=0`). Set the camera stream to **H.264** (browsers don't play H.265 over WebRTC), CBR, with a short keyframe interval (e.g. `1×` FPS). If you use MJPEG instead, point `hud` at the camera's MJPEG URL.
 
-Check it from a machine on the LAN: `http://192.168.1.13:1984/api/stream.mjpeg?src=hud` should play in a browser tab.
+If running go2rtc in Docker, use `network_mode: host` (or publish port `8555` UDP/TCP and set `webrtc.candidates`) so browsers can reach WebRTC media. Check from a machine on the LAN at `http://192.168.1.13:1984`.
 
 ## 4. Issue a wildcard certificate with the DNS challenge
 

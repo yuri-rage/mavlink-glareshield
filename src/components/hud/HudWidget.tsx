@@ -1304,8 +1304,9 @@ export const HudWidget: React.FC = () => {
                   The stream's WHEP address: MediaMTX{' '}
                   <code className="text-zinc-400">http://HOST:8889/STREAM/whep</code>, go2rtc{' '}
                   <code className="text-zinc-400">http://HOST:1984/api/webrtc?src=STREAM</code>. Usually well under a
-                  second behind. The server must allow this page (CORS; MediaMTX and go2rtc do by default) and the
-                  browser must reach its WebRTC port (MediaMTX 8189/UDP).
+                  second behind. The server must allow this page (CORS: MediaMTX does by default; go2rtc needs{' '}
+                  <code className="text-zinc-400">api: origin: &quot;*&quot;</code>) and the browser must reach its
+                  WebRTC port (MediaMTX 8189/UDP, go2rtc 8555).
                 </p>
                 <label className="block space-y-1">
                   <span className="flex items-center justify-between text-[11px] font-semibold text-zinc-300">
