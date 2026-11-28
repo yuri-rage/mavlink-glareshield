@@ -884,42 +884,50 @@ export const MapWidget: React.FC<MapWidgetProps> = ({ colSpan = 6 }) => {
     missionManager.fetchMission();
   };
 
+  // Fits the vehicle and the mission's waypoints. Fence and rally points join only when there is no mission to
+  // fit, or while the planner is editing that layer: a wide fence would otherwise zoom out past the route.
   const handleFitBounds = () => {
     if (!mapInstanceRef.current) return;
 
     const points: [number, number][] = [];
+    const extras: [number, number][] = [];
     const position = useTelemetryStore.getState().position;
     if (position.lat !== 0 || position.lon !== 0) {
       points.push([position.lat, position.lon]);
     }
+    let missionCount = 0;
+    const addMission = (lat: number, lon: number) => {
+      points.push([lat, lon]);
+      missionCount++;
+    };
     missionWaypoints.forEach((w) => {
       // Commands without a location carry plain parameters in lat/lon (gimbal flags, shot numbers): skip them.
-      if (cmdUsesPosition(w.command) && (w.lat !== 0 || w.lon !== 0)) points.push([w.lat, w.lon]);
+      if (cmdUsesPosition(w.command) && (w.lat !== 0 || w.lon !== 0)) addMission(w.lat, w.lon);
     });
     if (planningRef.current) {
       const st = useMissionPlanStore.getState();
       st.history.present.items.forEach((it) => {
-        if (drawablePosition(it.command, it.x, it.y)) points.push([it.x, it.y]);
+        if (drawablePosition(it.command, it.x, it.y)) addMission(it.x, it.y);
       });
+      const rallyPts = st.layer === 'rally' ? points : extras;
+      const fencePts = st.layer === 'fence' ? points : extras;
       st.rally.history.present.points.forEach((p) => {
-        if (validMapPosition(p.lat, p.lon)) points.push([p.lat, p.lon]);
+        if (validMapPosition(p.lat, p.lon)) rallyPts.push([p.lat, p.lon]);
       });
       // Circles by their extent, so the whole circle fits.
       st.fence.history.present.shapes.forEach((sh) => {
-        points.push(...fenceShapeExtent(sh));
+        fencePts.push(...fenceShapeExtent(sh));
       });
       const rp = st.fence.history.present.returnPoint;
-      if (rp && validMapPosition(rp.lat, rp.lon)) points.push([rp.lat, rp.lon]);
+      if (rp && validMapPosition(rp.lat, rp.lon)) fencePts.push([rp.lat, rp.lon]);
     }
     fencePoints.forEach((f) => {
-      if (f.lat !== 0 || f.lon !== 0) points.push([f.lat, f.lon]);
+      if (f.lat !== 0 || f.lon !== 0) extras.push([f.lat, f.lon]);
     });
     rallyPoints.forEach((r) => {
-      if (r.lat !== 0 || r.lon !== 0) points.push([r.lat, r.lon]);
+      if (r.lat !== 0 || r.lon !== 0) extras.push([r.lat, r.lon]);
     });
-    if (baseStationPosition && (baseStationPosition.lat !== 0 || baseStationPosition.lon !== 0)) {
-      points.push([baseStationPosition.lat, baseStationPosition.lon]);
-    }
+    if (missionCount === 0 && points.length <= 1) points.push(...extras);
 
     if (points.length > 0) {
       setFollowVehicle(false);
