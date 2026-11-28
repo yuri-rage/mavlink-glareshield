@@ -106,5 +106,31 @@ check(
   check('the same field, a setting changed: kept as edited', same.warnThreshold === 30 && same.decimals === 2);
 }
 
+// The full editor: another field drops how the old one was read (a stale bit read 10 satellites as 0), keeps the rest.
+{
+  const { forAnotherField } = await import('../src/components/editor/BindingEditor.tsx');
+  const n = forAnotherField({
+    messageName: 'GPS_RAW_INT',
+    fieldName: 'satellites_visible',
+    bit: 3,
+    multiplier: 0.001,
+    offset: 2,
+    unitKind: 'speed',
+    unit: 'sats',
+    min: 0,
+    max: 20,
+    warnThreshold: 8,
+    label: 'Sats',
+  } as any);
+  check(
+    'another field (editor): bit, multiplier, offset and unit kind dropped',
+    n.bit === undefined && n.multiplier === undefined && n.offset === undefined && n.unitKind === undefined
+  );
+  check(
+    'another field (editor): range, thresholds, unit and label kept',
+    n.min === 0 && n.max === 20 && n.warnThreshold === 8 && n.unit === 'sats' && n.label === 'Sats'
+  );
+}
+
 console.log(failures.length ? `\n${failures.length} tile-rebind check(s) FAILED` : '\nAll tile-rebind checks PASSED');
 process.exit(failures.length ? 1 : 0);
