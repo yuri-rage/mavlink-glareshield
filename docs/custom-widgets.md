@@ -207,7 +207,7 @@ Telemetry types take one value in `binding`. Some also take more in `bindings`:
 
 | Display type | Extra values in `bindings` |
 |---|---|
-| `stat-card`, `text-display`, `indicator-led` | none |
+| `stat-card`, `text-display`, `indicator-led`, `signal-bars` | none |
 | `value-list` | up to 15 (16 rows) |
 | `sparkline` (time-series chart) | up to 7 (8 series) |
 | `gauge-radial`, `gauge-linear`, `compass-rose` | 1 marker |
@@ -426,6 +426,36 @@ logger, which ArduPilot reports in `SYS_STATUS.onboard_control_sensors_health` (
 ```
 
 The creator has these under **LED state** (When off, Reads when on, Reads when off).
+
+### `signal-bars`
+
+Signal-strength bars beside a value: a link's quality, or a radio's RSSI. Five bars light by the value's place on
+the binding's `min`..`max` (0 to 100 unless set): none at or below `min`, one more for each fifth of the range begun,
+all five at `max`. A scale in dBm works too (`"min": -100, "max": -40`).
+
+Past a threshold the lit bars turn amber or red, as a value does. A signal usually alerts when it's **low**, so set
+`thresholdInvert`:
+
+```json
+{
+  "id": "custom-radio-rssi",
+  "name": "Radio RSSI",
+  "category": "telemetry",
+  "displayType": "signal-bars",
+  "binding": {
+    "messageName": "RADIO_STATUS",
+    "fieldName": "rssi",
+    "min": 0,
+    "max": 254,
+    "decimals": 0,
+    "warnThreshold": 80,
+    "critThreshold": 50,
+    "thresholdInvert": true
+  }
+}
+```
+
+The built-in Link widget already shows the link's own quality; these are for any other value read as a signal.
 
 ---
 

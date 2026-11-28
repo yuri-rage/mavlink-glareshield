@@ -15,6 +15,8 @@ export type WidgetDisplayType =
   // Rendered as the time-series chart; the id is kept so saved profiles keep working.
   | 'sparkline'
   | 'value-list'
+  // Signal-strength bars (a link's quality, a radio's RSSI): one value on its min..max scale.
+  | 'signal-bars'
   // Several of the types above in one card: see `panels`.
   | 'composite'
   // Composite panels only: one of the dashboard's built-in widgets, named by `widgetId`.

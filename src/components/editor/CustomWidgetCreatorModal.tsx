@@ -59,6 +59,7 @@ const TELEMETRY_TYPES: WidgetDisplayType[] = [
   'compass-rose',
   'sparkline',
   'value-list',
+  'signal-bars',
 ];
 /** How many values after the first each type uses. */
 const EXTRA_VALUE_LIMIT: Partial<Record<WidgetDisplayType, number>> = {

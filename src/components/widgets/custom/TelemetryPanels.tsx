@@ -19,6 +19,8 @@ import {
   multiBarGroup,
   multiBarItemsEqual,
   seriesLabel,
+  SIGNAL_BARS,
+  signalLevel,
   type MultiBarItem,
 } from './panelModel';
 import { RadialGauge, VIEW_HEIGHT } from './RadialGauge';
@@ -619,6 +621,59 @@ export const LedPanel: React.FC<PanelProps> = (props) => {
             Value: {boundText} {unit} · on above {threshold}
           </span>
         )}
+      </div>
+    </div>
+  );
+};
+
+/**
+ * Signal bars (a link's quality, a radio's RSSI): five rising bars, lit by the value's place on its min..max scale
+ * (0 to 100 unless set), beside the value. Past a threshold the lit bars turn amber or red (a signal usually alerts
+ * when low: thresholdInvert). Sized like a stat card: its room in a Cockpit pane, its width in a Flow card, at the
+ * card's shared value size.
+ */
+export const SignalBarsPanel: React.FC<PanelProps> = (props) => {
+  const chrome = useChromeColors();
+  const { primary, numVal, boundText, unit, min, max, pb } = primaryView(props);
+  const inPane = useInPane();
+  const { ref, room } = usePanelRoom<HTMLDivElement>();
+  const chars = useWidestChars(boundText, reservedChars(pb));
+  // The value and its unit, then the bars: about 2.1 em of bars and a 0.5 em gap.
+  const ems = (chars + 1) * MONO_EM + unit.length * 0.4 * MONO_EM + 2.6;
+  const fontPx = useSharedFont(
+    !room
+      ? null
+      : inPane
+        ? fitFontPx(room, ems, { heightShare: 0.55, min: 20 })
+        : fitFontPx({ w: room.w, h: Infinity }, ems, { min: 20, max: 48 })
+  );
+  const level = evaluateAlert(primary?.base ?? null, props.def.binding);
+  const lit = signalLevel(numVal, min, max);
+  const color = level === 'crit' ? ACCENT_HEX.red : level === 'warn' ? ACCENT_HEX.amber : props.accentHex;
+  return (
+    <div
+      ref={ref}
+      className={`flex items-end justify-center gap-[0.5em] py-1 font-mono transition-opacity ${fontPx ? '' : 'text-3xl'} ${
+        props.staleAll ? 'opacity-40' : ''
+      }`}
+      style={fontPx ? { fontSize: fontPx } : undefined}
+    >
+      <div
+        className="flex h-[1em] shrink-0 items-end gap-[0.12em]"
+        role="img"
+        aria-label={`${lit} of ${SIGNAL_BARS} bars`}
+      >
+        {Array.from({ length: SIGNAL_BARS }, (_, i) => (
+          <div
+            key={i}
+            className="w-[0.32em] rounded-sm transition-colors"
+            style={{ height: `${((i + 1) / SIGNAL_BARS) * 100}%`, background: i < lit ? color : chrome.track }}
+          />
+        ))}
+      </div>
+      <div className={`whitespace-nowrap font-bold leading-none ${props.scheme.valueText}`}>
+        {boundText}
+        <span className="ml-[0.4em] text-[0.4em] font-normal text-zinc-400">{unit}</span>
       </div>
     </div>
   );

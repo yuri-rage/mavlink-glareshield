@@ -28,6 +28,7 @@ export const PANEL_TYPE_OPTIONS: { value: PanelDisplayType; label: string }[] = 
   { value: 'param-control', label: 'Parameter control (one parameter)' },
   { value: 'param-set', label: 'Parameter set (by name, or a prefix like BATT_*)' },
   { value: 'indicator-led', label: 'LED (on or off)' },
+  { value: 'signal-bars', label: 'Signal bars (link quality, RSSI)' },
   { value: 'action-button', label: 'Command button (a MAVLink command)' },
   { value: 'toggle-switch', label: 'Switch (relay or servo)' },
   { value: 'slider-control', label: 'Slider (PWM or speed)' },

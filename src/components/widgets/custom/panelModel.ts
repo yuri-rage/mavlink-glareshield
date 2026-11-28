@@ -38,6 +38,7 @@ export const TELEMETRY_TYPES: ReadonlySet<WidgetDisplayType> = new Set<WidgetDis
   'compass-rose',
   'sparkline',
   'value-list',
+  'signal-bars',
 ]);
 
 /** Display types that use bindings after the first. */
@@ -134,6 +135,18 @@ export function displayBinding(
     warnThreshold: conv(binding.warnThreshold),
     critThreshold: conv(binding.critThreshold),
   };
+}
+
+/** Bars a signal-bars panel draws. */
+export const SIGNAL_BARS = 5;
+
+/**
+ * How many of a signal-bars panel's bars are lit for `value` on its min..max scale: none at or below min (or with no
+ * value), all at or above max, and one more for each fifth of the range begun.
+ */
+export function signalLevel(value: number | null, min: number, max: number, bars = SIGNAL_BARS): number {
+  if (value === null || !Number.isFinite(value) || !(max > min) || value <= min) return 0;
+  return Math.max(0, Math.min(bars, Math.ceil(((value - min) / (max - min)) * bars)));
 }
 
 export function worstAlert(levels: AlertState[]): AlertState {
