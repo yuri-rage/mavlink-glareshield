@@ -283,6 +283,19 @@ function defaultDecimals(binding: WidgetDataBinding): number {
   return rawRc || rawServo ? 0 : 1;
 }
 
+/**
+ * How many characters a binding's value can take as text (its range's integer digits, at least two; its decimals;
+ * a sign when it can go negative), so text sized to fit leaves room for the values to come, not only the first one
+ * ("1.21" now, "10.00" later). `binding` in display units (its min / max converted).
+ */
+export function reservedChars(binding: WidgetDataBinding | undefined): number {
+  if (!binding) return 0;
+  const decimals = Math.max(0, Math.min(6, binding.decimals ?? defaultDecimals(binding)));
+  const ends = [binding.min, binding.max].filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
+  const intDigits = Math.max(2, ...ends.map((v) => String(Math.trunc(Math.abs(v))).length));
+  return intDigits + (decimals > 0 ? decimals + 1 : 0) + (ends.some((v) => v < 0) ? 1 : 0);
+}
+
 function formatNumber(value: number, decimals: number | undefined): string {
   if (!Number.isFinite(value)) return '--';
   return value.toFixed(Math.max(0, Math.min(6, decimals ?? 1)));

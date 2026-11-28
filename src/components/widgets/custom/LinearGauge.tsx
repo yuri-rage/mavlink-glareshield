@@ -21,6 +21,11 @@ export interface LinearGaugeProps {
   /** Smaller readout for stacks of several bars. */
   compact?: boolean;
   dimmed?: boolean;
+  /**
+   * The readout's size in px, when it's fitted to the room (a Cockpit pane); the bar and its labels grow with it.
+   * Otherwise the usual sizes.
+   */
+  valuePx?: number | null;
 }
 
 export const LinearGauge: React.FC<LinearGaugeProps> = ({
@@ -37,7 +42,13 @@ export const LinearGauge: React.FC<LinearGaugeProps> = ({
   label,
   compact,
   dimmed,
+  valuePx,
 }) => {
+  // How much larger than usual (24 px, or 14 px compact) the readout is drawn; the bar and labels follow, less.
+  const k = valuePx ? Math.max(1, valuePx / (compact ? 14 : 24)) : 1;
+  // The bar thickens more slowly than the text (a thick bar reads as a block, not a gauge).
+  const barPx = valuePx ? Math.round(Math.min((compact ? 10 : 12) * Math.sqrt(k), 24)) : null;
+  const smallPx = valuePx ? Math.round(Math.min(10 * Math.sqrt(k), 15)) : null;
   const majorCount = config?.majorTicks ?? (compact ? 4 : 5);
   const zones = (config?.showZones ?? true) ? thresholdZones(zoneBinding, min, max) : [];
   const ticks = niceTicks(min, max, majorCount);
@@ -50,11 +61,25 @@ export const LinearGauge: React.FC<LinearGaugeProps> = ({
   return (
     <div className={`${compact ? 'space-y-0.5' : 'space-y-1.5'} transition-opacity ${dimmed ? 'opacity-40' : ''}`}>
       <div className="flex min-w-0 items-baseline justify-between gap-2 font-mono">
-        {label && <span className="truncate text-xs font-semibold text-zinc-400">{label}</span>}
+        {label && (
+          <span
+            className={`truncate ${smallPx ? '' : 'text-xs'} font-semibold text-zinc-400`}
+            style={smallPx ? { fontSize: Math.round(smallPx * 1.2) } : undefined}
+          >
+            {label}
+          </span>
+        )}
         <span
-          className={`${compact ? 'text-sm' : 'text-2xl'} font-bold ${valueClass} ${label ? 'ml-auto' : ''} whitespace-nowrap`}
+          className={`${valuePx ? '' : compact ? 'text-sm' : 'text-2xl'} font-bold ${valueClass} ${label ? 'ml-auto' : ''} whitespace-nowrap`}
+          style={valuePx ? { fontSize: valuePx } : undefined}
         >
-          {text} <span className={`${compact ? 'text-[11px]' : 'text-xs'} font-normal text-zinc-400`}>{unit}</span>
+          {text}
+          <span
+            className={`ml-[0.4em] ${valuePx ? '' : compact ? 'text-[11px]' : 'text-xs'} font-normal text-zinc-400`}
+            style={valuePx ? { fontSize: Math.max(11, Math.round(valuePx * 0.4)) } : undefined}
+          >
+            {unit}
+          </span>
         </span>
         {secondary && (
           <span className="truncate font-mono text-[10px]" style={{ color: '#d946ef' }}>
@@ -70,7 +95,8 @@ export const LinearGauge: React.FC<LinearGaugeProps> = ({
           />
         )}
         <div
-          className={`w-full bg-zinc-900 ${compact ? 'h-2.5' : 'h-3'} relative overflow-hidden rounded-full border border-zinc-800`}
+          className={`w-full bg-zinc-900 ${barPx ? '' : compact ? 'h-2.5' : 'h-3'} relative overflow-hidden rounded-full border border-zinc-800`}
+          style={barPx ? { height: barPx } : undefined}
         >
           {value !== null && (
             <div
@@ -92,7 +118,10 @@ export const LinearGauge: React.FC<LinearGaugeProps> = ({
             />
           ))}
         </div>
-        <div className="relative mt-0.5 h-4 font-mono text-[10px] text-zinc-500">
+        <div
+          className={`relative mt-0.5 font-mono text-zinc-500 ${smallPx ? '' : 'h-4 text-[10px]'}`}
+          style={smallPx ? { fontSize: smallPx, height: Math.round(smallPx * 1.6) } : undefined}
+        >
           {ticks.map((t, i) => (
             <span
               key={t}

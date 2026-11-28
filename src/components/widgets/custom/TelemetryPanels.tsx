@@ -3,14 +3,14 @@
 import React, { useEffect, useMemo, useRef } from 'react';
 
 import { valueSampler } from '../../../lib/valueSampler';
-import { evaluateAlert, toDisplayUnits, type BindingReading } from '../../../lib/widgetValues';
+import { evaluateAlert, reservedChars, toDisplayUnits, type BindingReading } from '../../../lib/widgetValues';
 import { useTelemetryStore } from '../../../store/telemetryStore';
 import type { WidgetDataBinding } from '../../../types/widget';
 import { useInPane } from '../../dashboard/paneContext';
 import { GaugeGrid, type GridGauge } from './GaugeGrid';
 import { LinearGauge } from './LinearGauge';
 import { ACCENT_HEX, SERIES_HEX, useChromeColors, type ColorScheme } from './palette';
-import { fitFontPx, usePanelRoom, type PanelProps } from './panelKit';
+import { fitFontPx, usePanelRoom, useSharedFont, type PanelProps } from './panelKit';
 import {
   displayBinding,
   extractMultiBarItems,
@@ -77,10 +77,13 @@ function gaugeItems({ def, bindings, readings, system }: PanelProps): GridGauge[
   });
 }
 
-/** The widest text seen so far (a value's length changes as it updates: the size shouldn't jump with it). */
-function useWidestChars(text: string): number {
+/**
+ * The widest text seen so far, and at least `reserved` (the width the value can reach: reservedChars), so a size
+ * fitted to it holds as the value changes rather than overflowing when a digit is added.
+ */
+function useWidestChars(text: string, reserved = 0): number {
   const widest = useRef(0);
-  widest.current = Math.max(widest.current, text.length);
+  widest.current = Math.max(widest.current, text.length, reserved);
   return widest.current;
 }
 
@@ -88,16 +91,23 @@ function useWidestChars(text: string): number {
 const MONO_EM = 0.62;
 
 export const StatPanel: React.FC<PanelProps> = (props) => {
-  const { boundText, unit } = primaryView(props);
-  // In a Cockpit pane the value fills the room its panel has (width and height): a large pane reads at a glance.
-  // Elsewhere (a Flow card grows to its content), the usual size.
+  const { boundText, unit, pb } = primaryView(props);
+  // The value fills the room its panel has: in a Cockpit pane its width and height (a large pane reads at a
+  // glance), in a Flow card its width (the card's height follows its content), to a Flow-sized maximum. The card's
+  // values share one size (useSharedFont).
   const inPane = useInPane();
-  const { ref, room } = usePanelRoom<HTMLDivElement>(inPane);
-  const chars = useWidestChars(boundText);
-  // The value in mono, then a space and its unit at 0.4 em.
+  const { ref, room } = usePanelRoom<HTMLDivElement>();
+  const chars = useWidestChars(boundText, reservedChars(pb));
+  // The value in mono, then a gap and its unit at 0.4 em.
   const ems = (chars + 1) * MONO_EM + unit.length * 0.4 * MONO_EM;
   const desc = props.def.description;
-  const fontPx = inPane && room ? fitFontPx(room, ems, { heightShare: desc ? 0.45 : 0.6, min: 20 }) : null;
+  const fontPx = useSharedFont(
+    !room
+      ? null
+      : inPane
+        ? fitFontPx(room, ems, { heightShare: desc ? 0.45 : 0.6, min: 20 })
+        : fitFontPx({ w: room.w, h: Infinity }, ems, { min: 20, max: 48 })
+  );
   return (
     <div
       ref={ref}
@@ -182,10 +192,33 @@ export const RadialGaugePanel: React.FC<PanelProps> = (props) => {
 };
 
 export const LinearGaugePanel: React.FC<PanelProps> = (props) => {
-  if (isMultiGauge(props.def)) {
+  // In a Cockpit pane the readout (and with it the bar) grows with the room: a single bar by the panel's height and
+  // width, a stack of bars by the height each row gets. Elsewhere the usual sizes.
+  const inPane = useInPane();
+  const multi = isMultiGauge(props.def);
+  const items = multi ? gaugeItems(props) : [];
+  const { ref, room } = usePanelRoom<HTMLDivElement>();
+  const { numVal, boundText, unit, min, max, pb } = primaryView(props);
+  const chars = useWidestChars(boundText, reservedChars(pb));
+  // A single bar: about 2.4 times its readout tall (readout, bar, labels); the readout no wider than half the row. In
+  // a Flow card by width only, to a Flow-sized maximum.
+  const ems = ((chars + 1) * MONO_EM + unit.length * 0.4 * MONO_EM) * 2;
+  const own =
+    !room || multi
+      ? null
+      : inPane
+        ? fitFontPx(room, ems, { heightShare: 0.36, min: 24, max: 72 })
+        : fitFontPx({ w: room.w, h: Infinity }, ems, { min: 24, max: 48 });
+  const valuePx = useSharedFont(own);
+  // A stack: each row about 3 times its readout tall.
+  const rowPx =
+    inPane && multi && room && items.length
+      ? Math.max(14, Math.min(32, Math.round(room.h / items.length / 3.2)))
+      : null;
+  if (multi) {
     return (
-      <div className="space-y-2.5">
-        {gaugeItems(props).map((g) => (
+      <div ref={ref} className="space-y-2.5">
+        {items.map((g) => (
           <LinearGauge
             key={g.key}
             label={g.label}
@@ -199,34 +232,50 @@ export const LinearGaugePanel: React.FC<PanelProps> = (props) => {
             accent={g.accent}
             dimmed={g.dimmed}
             compact
+            valuePx={rowPx}
           />
         ))}
       </div>
     );
   }
-  const { numVal, boundText, unit, min, max, pb } = primaryView(props);
   return (
-    <LinearGauge
-      value={numVal}
-      text={boundText}
-      unit={unit}
-      min={min}
-      max={max}
-      zoneBinding={pb}
-      config={props.def.gauge}
-      accent={props.accentHex}
-      valueClass={props.scheme.valueText}
-      secondary={secondaryView(props.bindings, props.readings)}
-      dimmed={props.staleAll}
-    />
+    <div ref={ref}>
+      <LinearGauge
+        value={numVal}
+        text={boundText}
+        unit={unit}
+        min={min}
+        max={max}
+        zoneBinding={pb}
+        config={props.def.gauge}
+        accent={props.accentHex}
+        valueClass={props.scheme.valueText}
+        secondary={secondaryView(props.bindings, props.readings)}
+        dimmed={props.staleAll}
+        valuePx={valuePx}
+      />
+    </div>
   );
 };
 
-export const ValueListPanel: React.FC<PanelProps> = ({ bindings, readings }) => {
+export const ValueListPanel: React.FC<PanelProps> = ({ bindings, readings, system }) => {
   const inPane = useInPane();
-  const { ref, rowPx } = useRowScale(inPane, bindings.length);
-  // A row is one line of text (and its gap): up to about half the row's height.
-  const textPx = rowPx ? Math.max(12, Math.min(28, Math.round(rowPx * 0.45))) : null;
+  const { ref, rowPx, width } = useRowScale(inPane, bindings.length);
+  // A row's width in em: its label (up to 10 characters; a longer one truncates), its value at the widest it can be
+  // (reservedChars, or the widest seen), the unit at 0.8 em, and the gap. The text never outgrows it, so a large
+  // value doesn't push its label out (a narrow pane) or overflow when it gains a digit.
+  const labelChars = Math.min(10, Math.max(0, ...bindings.map((b) => seriesLabel(b).length)));
+  const valueChars = useWidestChars(
+    readings.map((r) => r?.text ?? '--').reduce((a, t) => (t.length > a.length ? t : a), ''),
+    Math.max(0, ...bindings.map((b) => reservedChars(displayBinding(b, system))))
+  );
+  const unitChars = Math.max(0, ...readings.map((r) => (r?.unit ?? '').length));
+  const rowEms = (labelChars + valueChars + 1 + unitChars * 0.8) * MONO_EM + 1;
+  const byWidth = width ? (width * 0.95) / rowEms : Infinity;
+  // By height: a row is one line of text (and its gap), up to about half the row's height. In a Flow card, a little
+  // larger as the card widens (to 18 px), so a list beside large values isn't fine print.
+  const byHeight = rowPx ? Math.min(28, rowPx * 0.45) : width ? Math.min(18, width / 24) : null;
+  const textPx = byHeight === null ? null : Math.round(Math.max(12, Math.min(byHeight, byWidth)));
   return (
     <div
       ref={ref}
@@ -268,9 +317,10 @@ export const ValueListPanel: React.FC<PanelProps> = ({ bindings, readings }) => 
  * size that still reads as a list; null elsewhere (the usual sizes).
  */
 function useRowScale(inPane: boolean, rows: number) {
-  const { ref, room } = usePanelRoom<HTMLDivElement>(inPane);
-  if (!inPane || !room || rows === 0) return { ref, rowPx: null };
-  return { ref, rowPx: room.h / rows };
+  const { ref, room } = usePanelRoom<HTMLDivElement>();
+  const width = room?.w ?? null;
+  if (!inPane || !room || rows === 0) return { ref, rowPx: null, width };
+  return { ref, rowPx: room.h / rows, width };
 }
 
 export const MultiBarPanel: React.FC<PanelProps> = ({ def, scheme }) => {
@@ -336,11 +386,51 @@ export const MultiBarPanel: React.FC<PanelProps> = ({ def, scheme }) => {
 export const CompassPanel: React.FC<PanelProps> = (props) => {
   const chrome = useChromeColors();
   const { def, staleAll, scheme, accentHex } = props;
-  const { numVal, boundText, unit } = primaryView(props);
+  const { numVal, boundText, unit, pb } = primaryView(props);
   const secondary = secondaryView(props.bindings, props.readings);
+  // The dial sizes to the room: in a Cockpit pane, beside the readout when the panel is wide, above it when tall;
+  // in a Flow card, by width (its height follows). The readout grows with the dial, within the card's shared size.
+  const inPane = useInPane();
+  const { ref, room } = usePanelRoom<HTMLDivElement>();
+  const chars = useWidestChars(boundText, reservedChars(pb));
+  // The readout's small lines (the second value, the field's name, a description).
+  const extraLines = (secondary ? 1 : 0) + 1 + (def.description ? 1 : 0);
+  let dial = 96;
+  let stacked = false;
+  if (room) {
+    if (inPane) {
+      stacked = room.w < room.h * 1.25;
+      // Stacked: what's left of the height after the readout (its value about 0.5 of the dial tall, its small lines
+      // about 18 px each, and the gap), with a margin, so the panel never asks for more than it has. Beside: the
+      // readout takes about half the width.
+      dial = stacked
+        ? Math.min(room.w * 0.9, ((room.h - 20 - extraLines * 18) / 1.5) * 0.92)
+        : Math.min(room.h * 0.9 - 8, room.w * 0.5);
+    } else {
+      stacked = room.w < 240;
+      dial = stacked ? Math.min(room.w * 0.8, 200) : Math.min(room.w * 0.42, 200);
+    }
+    dial = Math.round(Math.max(72, dial));
+  }
+  const valuePx = useSharedFont(
+    room
+      ? Math.round(
+          Math.max(
+            20,
+            Math.min(inPane ? 64 : 48, dial * 0.4, (room.w * (stacked ? 0.9 : 0.45)) / ((chars + 1.5) * MONO_EM))
+          )
+        )
+      : null
+  );
+  const smallPx = valuePx ? Math.max(10, Math.min(14, Math.round(valuePx * 0.36))) : null;
   return (
-    <div className={`flex items-center justify-around gap-3 py-1 transition-opacity ${staleAll ? 'opacity-40' : ''}`}>
-      <div className="relative h-24 w-24 shrink-0">
+    <div
+      ref={ref}
+      className={`flex items-center gap-3 py-1 transition-opacity ${stacked ? 'flex-col justify-center' : 'justify-around'} ${
+        staleAll ? 'opacity-40' : ''
+      }`}
+    >
+      <div className="relative shrink-0" style={{ width: dial, height: dial }}>
         <svg viewBox="0 0 100 100" className="h-full w-full">
           <circle cx="50" cy="50" r="44" stroke={chrome.track} fill={chrome.panel} strokeWidth="2" />
           {Array.from({ length: 36 }, (_, i) => {
@@ -382,20 +472,28 @@ export const CompassPanel: React.FC<PanelProps> = (props) => {
           <circle cx="50" cy="50" r="3.5" fill={chrome.pivot} />
         </svg>
       </div>
-      <div className="min-w-0 text-right font-mono">
-        <div className={`text-2xl font-bold ${scheme.valueText}`}>
+      <div
+        className={`min-w-0 font-mono ${stacked ? 'text-center' : 'text-right'}`}
+        style={smallPx ? { fontSize: smallPx } : undefined}
+      >
+        <div
+          className={`${valuePx ? '' : 'text-2xl'} font-bold leading-tight ${scheme.valueText}`}
+          style={valuePx ? { fontSize: valuePx } : undefined}
+        >
           {boundText}
-          <span className="ml-0.5 text-xs font-normal text-zinc-400">{unit || '°'}</span>
+          <span className="ml-0.5 text-[0.45em] font-normal text-zinc-400">{unit || '°'}</span>
         </div>
         {secondary && (
-          <div className="mt-0.5 truncate text-[10px]" style={{ color: '#d946ef' }}>
+          <div className={`mt-0.5 truncate ${smallPx ? '' : 'text-[10px]'}`} style={{ color: '#d946ef' }}>
             ▲ {secondary.label} {secondary.text}
           </div>
         )}
-        <div className="mt-0.5 text-[11px] uppercase tracking-wider text-zinc-500">
+        <div className={`mt-0.5 uppercase tracking-wider text-zinc-500 ${smallPx ? '' : 'text-[11px]'}`}>
           {def.binding?.messageName || 'VECTOR'} · {def.binding?.fieldName || 'deg'}
         </div>
-        {def.description && <div className="mt-1 text-[10px] text-zinc-400">{def.description}</div>}
+        {def.description && (
+          <div className={`mt-1 text-zinc-400 ${smallPx ? 'text-[0.9em]' : 'text-[10px]'}`}>{def.description}</div>
+        )}
       </div>
     </div>
   );
@@ -471,15 +569,21 @@ export const LedPanel: React.FC<PanelProps> = (props) => {
       : on
         ? (labels?.on ?? 'ACTIVE / HIGH')
         : (labels?.off ?? 'INACTIVE / LOW');
-  // In a Cockpit pane the light and its words fill the panel's room (as a stat card's value does).
-  const { ref, room } = usePanelRoom<HTMLDivElement>(inPane);
+  // The words fit the panel's room as a stat card's value does, and are never larger than the card's values (they
+  // follow the shared size without setting it: a long phrase mustn't shrink the numbers). The light stays a light:
+  // it grows a little with the words, to a cap.
+  const { ref, room } = usePanelRoom<HTMLDivElement>();
   const chars = useWidestChars(text);
-  // The words in mono, beside a light about 0.9 em wide with a gap.
-  const fontPx =
-    inPane && room
-      ? fitFontPx(room, chars * MONO_EM + 1.4, { heightShare: labels ? 0.4 : 0.3, min: 18, max: 64 })
-      : null;
-  const dotPx = fontPx ? Math.round(fontPx * 0.9) : null;
+  const ems = chars * MONO_EM + 1.2;
+  const fontPx = useSharedFont(
+    !room
+      ? null
+      : inPane
+        ? fitFontPx(room, ems, { heightShare: labels ? 0.4 : 0.3, min: 14, max: 64 })
+        : fitFontPx({ w: room.w, h: Infinity }, ems, { min: 14, max: 48 }),
+    false
+  );
+  const dotPx = fontPx ? Math.max(14, Math.min(inPane ? 28 : 22, Math.round(fontPx * 0.75))) : null;
   return (
     <div
       ref={ref}
@@ -492,7 +596,7 @@ export const LedPanel: React.FC<PanelProps> = (props) => {
       />
       <div className="min-w-0">
         <span
-          className={`block truncate font-bold ${inPane ? 'font-mono' : 'text-sm'} ${fontPx ? '' : inPane ? 'text-xl' : ''} ${
+          className={`block truncate font-mono font-bold ${fontPx ? '' : inPane ? 'text-xl' : 'text-sm'} ${
             alert === 'crit' ? 'text-red-400' : alert === 'warn' ? 'text-amber-300' : 'text-zinc-200'
           }`}
           style={fontPx ? { fontSize: fontPx, lineHeight: 1.15 } : undefined}
