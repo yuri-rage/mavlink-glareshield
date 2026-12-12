@@ -118,6 +118,8 @@ let linkGeneration = 0;
 
 /** Packets waiting for a serial port: past this a port that stops draining drops new ones (as bridge.py). */
 const SERIAL_QUEUE_MAX = 500;
+/** Bytes waiting on a TCP link beyond which new packets are dropped (far more than a draining link ever holds). */
+const TCP_QUEUE_MAX_BYTES = 256 * 1024;
 
 function openLink(win: BrowserWindow, config: any): Promise<string> {
   const id = `link-${nextLinkId++}`;
@@ -215,8 +217,10 @@ function openLink(win: BrowserWindow, config: any): Promise<string> {
         open = true;
         sock.setTimeout(0);
         resolve({
+          // A stalled socket (half-open, or a vehicle that stopped reading) would otherwise queue every packet in
+          // memory: past a bound they're dropped, as a serial link's queue does.
           send: (data) => {
-            if (!sock.destroyed) sock.write(data);
+            if (!sock.destroyed && sock.writableLength < TCP_QUEUE_MAX_BYTES) sock.write(data);
           },
           close: () => {
             sock.destroy();

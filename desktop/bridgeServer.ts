@@ -16,7 +16,6 @@ import { NtripStreams } from './ntripStreams';
 
 /** Where a pairing link sends a device: the hosted app (src/lib/pairing.ts WEB_APP_URL). */
 export const WEB_APP_URL = 'https://glareshield.yurirage.com/';
-export const DEFAULT_BRIDGE_PORT = 56781;
 /** WebSocket close codes the app reads (src/lib/pairing.ts, bridge.py CLOSE_TOKEN_*). */
 export const CLOSE_TOKEN_MISSING = 4001;
 export const CLOSE_TOKEN_WRONG = 4003;
