@@ -79,11 +79,26 @@ export const CameraFeed: React.FC<CameraFeedProps> = ({
       retryTimer = setTimeout(run, delay);
     };
 
+    /** Whether the camera answers at all (no-cors: CORS headers or not). */
+    const reachable = async () => {
+      const probe = new AbortController();
+      const timeout = setTimeout(() => probe.abort(), 4000);
+      try {
+        await fetch(url, { mode: 'no-cors', cache: 'no-store', signal: probe.signal });
+        return true;
+      } catch {
+        return false;
+      } finally {
+        clearTimeout(timeout);
+        probe.abort(); // only the headers were needed: release the camera's connection
+      }
+    };
+
     const runImgFallback = () => {
       // The browser owns the stream here, so a stall is invisible. Reconnect on load errors, and whenever the
       // camera stops answering and then comes back (network drop, camera or go2rtc restart).
       let n = 0;
-      let reachable = true;
+      let wasReachable = true;
       const connect = () => {
         if (cancelled) return;
         setImgSrc(withCacheBuster(url, ++n));
@@ -98,18 +113,12 @@ export const CameraFeed: React.FC<CameraFeedProps> = ({
       img?.addEventListener('load', onLoad);
       img?.addEventListener('error', onError);
       probeTimer = setInterval(async () => {
-        const probe = new AbortController();
-        const timeout = setTimeout(() => probe.abort(), 4000);
-        try {
-          await fetch(url, { mode: 'no-cors', cache: 'no-store', signal: probe.signal });
-          if (!reachable) connect(); // it was gone and is back: the old stream is dead
-          reachable = true;
-        } catch {
-          if (reachable) report({ state: 'reconnecting', method: 'img', detail: 'camera not reachable' });
-          reachable = false;
-        } finally {
-          clearTimeout(timeout);
-          probe.abort(); // we only needed the headers; release the camera's connection
+        if (await reachable()) {
+          if (!wasReachable) connect(); // it was gone and is back: the old stream is dead
+          wasReachable = true;
+        } else {
+          if (wasReachable) report({ state: 'reconnecting', method: 'img', detail: 'camera not reachable' });
+          wasReachable = false;
         }
       }, PROBE_INTERVAL_MS);
       connect();
@@ -120,6 +129,7 @@ export const CameraFeed: React.FC<CameraFeedProps> = ({
     };
 
     let cleanupImg: (() => void) | undefined;
+    let everStreamed = false;
 
     const runFetch = async () => {
       if (cancelled) return;
@@ -150,6 +160,7 @@ export const CameraFeed: React.FC<CameraFeedProps> = ({
             lastFrameAt = Date.now();
             if (!gotFrame) {
               gotFrame = true;
+              everStreamed = true;
               attempt = 0;
               report({ state: 'live', method: 'fetch' });
             }
@@ -161,12 +172,15 @@ export const CameraFeed: React.FC<CameraFeedProps> = ({
         clearInterval(watchdog);
         if (cancelled) return;
         const stalled = ctrl.signal.aborted;
-        // A first-attempt TypeError is usually CORS (it is also what an unreachable host gives): try <img>.
-        if (!stalled && !gotFrame && attempt === 0 && err instanceof TypeError) {
+        // A TypeError before any frame is CORS, or a host not answering (a camera still booting). A no-cors request
+        // tells them apart: it reaches a host that is up. Only CORS is remembered for the session (<img> from then on).
+        if (!stalled && !gotFrame && !everStreamed && err instanceof TypeError && (await reachable())) {
+          if (cancelled) return;
           corsBlocked.add(url);
           cleanupImg = runImgFallback();
           return;
         }
+        if (cancelled) return;
         scheduleRetry(runFetch, stalled ? `no frame for ${STALL_TIMEOUT_MS / 1000} s` : 'stream failed', 'fetch');
       }
     };
