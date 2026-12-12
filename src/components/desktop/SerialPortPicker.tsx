@@ -29,13 +29,13 @@ export const SerialPortPicker: React.FC = () => {
       isOpen={ports !== null}
       onClose={() => answer(null)}
       title="Choose a serial port"
-      description="The telemetry radio or flight controller to connect to."
+      description="The RTK base station's GPS receiver to read corrections from."
     >
       <div className="space-y-3">
         {ports && ports.length === 0 ? (
           <p className="rounded-lg border border-zinc-800 bg-zinc-900 p-3 text-xs text-zinc-400">
-            No serial ports found. Plug the radio or flight controller in: it shows up here. On Linux, your user may
-            need to be in the <code className="text-sky-400">dialout</code> (or <code>uucp</code>) group.
+            No serial ports found. Plug the base station's receiver in: it shows up here. On Linux, your user may need
+            to be in the <code className="text-sky-400">dialout</code> (or <code>uucp</code>) group.
           </p>
         ) : (
           <div className="space-y-1.5">

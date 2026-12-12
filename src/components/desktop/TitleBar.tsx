@@ -85,22 +85,21 @@ export const TitleBar: React.FC = () => {
     <div
       className={`fixed inset-x-0 top-0 z-[1000] flex h-8 select-none items-center border-b border-zinc-700/70 bg-zinc-900 shadow-lg shadow-black/40 transition-transform duration-150 ease-out ${shown ? 'translate-y-0' : '-translate-y-full'}`}
       style={drag}
-      // Keyboard focus on a control brings the bar down too (it's out of sight otherwise).
+      // Keyboard focus on a control brings the bar down too (it's out of sight otherwise), and focus moving on to the
+      // page takes it away again (not the window losing focus: the pointer may still be on the bar). The controls stay
+      // in the tab order while hidden, so a keyboard can reach them.
       onFocus={() => setShown(true)}
-      aria-hidden={!shown}
+      onBlur={(e) => {
+        const to = e.relatedTarget as Node | null;
+        if (to && !e.currentTarget.contains(to)) setShown(false);
+      }}
     >
       <div className="flex min-w-0 flex-1 items-center gap-2 px-3">
         <img src="/logo-64.png" alt="" className="h-4 w-4 shrink-0" />
         <span className="truncate text-xs font-semibold tracking-wide text-zinc-200">Glareshield</span>
       </div>
       <div className="flex h-full shrink-0" style={noDrag}>
-        <button
-          type="button"
-          className={btn}
-          onClick={() => win.minimize()}
-          aria-label="Minimize"
-          tabIndex={shown ? 0 : -1}
-        >
+        <button type="button" className={btn} onClick={() => win.minimize()} aria-label="Minimize">
           <Minus className="h-4 w-4" />
         </button>
         <button
@@ -108,7 +107,6 @@ export const TitleBar: React.FC = () => {
           className={btn}
           onClick={() => win.toggleMaximize()}
           aria-label={maximized ? 'Restore' : 'Maximize'}
-          tabIndex={shown ? 0 : -1}
         >
           {maximized ? <Copy className="h-3.5 w-3.5 -scale-x-100" /> : <Square className="h-3.5 w-3.5" />}
         </button>
@@ -117,7 +115,6 @@ export const TitleBar: React.FC = () => {
           className={`${btn} hover:bg-red-600 hover:text-white`}
           onClick={() => win.close()}
           aria-label="Close"
-          tabIndex={shown ? 0 : -1}
         >
           <X className="h-4 w-4" />
         </button>
