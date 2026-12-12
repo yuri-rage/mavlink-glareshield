@@ -721,7 +721,19 @@ for (const [type, landCmd, opts, label] of [
     ],
     currentWaypointSeq: 1,
   });
+  // Not sent (no link, or a replay): the vehicle's current waypoint is unchanged, so the store is too.
+  const sendWp = (mavlinkConnection as any).send;
+  (mavlinkConnection as any).send = () => false;
   await setMissionCurrentWaypoint(2);
+  const unsentState = useTelemetryStore.getState();
+  check(
+    'setMissionCurrentWaypoint leaves the current waypoint alone when the packet is not sent',
+    unsentState.currentWaypointSeq === 1 && unsentState.missionWaypoints[1].current === true,
+    `currentSeq=${unsentState.currentWaypointSeq}`
+  );
+  (mavlinkConnection as any).send = () => true;
+  await setMissionCurrentWaypoint(2);
+  (mavlinkConnection as any).send = sendWp;
   const updatedCurrentSeq = useTelemetryStore.getState().currentWaypointSeq;
   check(
     'setMissionCurrentWaypoint updates currentWaypointSeq in telemetry store and uses command 224',
