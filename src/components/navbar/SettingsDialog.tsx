@@ -614,6 +614,14 @@ export const SettingsDialog: React.FC<Props> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, initialTab]);
 
+  // While the link settings are being edited, a dropped link waits instead of reconnecting under them. Other tabs
+  // leave it alone: a link lost while the operator is in Display or Alerts comes back by itself.
+  useEffect(() => {
+    if (!open || tab !== 'link') return;
+    mavlinkConnection.pauseReconnect();
+    return () => mavlinkConnection.resumeReconnect();
+  }, [open, tab]);
+
   // The recent links of each kind, as the options of its field (RecentField); the newest first.
   const recentOptions = (kind: RecentLink['kind']): RecentOption[] =>
     recentLinks.flatMap((l) =>

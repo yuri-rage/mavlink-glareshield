@@ -340,10 +340,8 @@ mavlinkConnection.onStatus((status, error) => {
     status,
     errorMessage: error ?? (status === 'connected' ? undefined : s.errorMessage),
   }));
-  if (status === 'connected') {
-    messageRateManager.recalculateAndApply();
-    if (!mavlinkConnection.isReplaying()) rememberLink();
-  }
+  // Stream rates are asked once a vehicle is heard on the link (rateManager.setTarget), not here.
+  if (status === 'connected' && !mavlinkConnection.isReplaying()) rememberLink();
 });
 
 /** The link that just connected, first in the recent list (a browser's serial device isn't kept: recentLinks.ts). */
