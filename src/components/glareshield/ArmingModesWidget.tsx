@@ -44,6 +44,9 @@ import { Button } from '../ui/button';
 import { Card, CardContent } from '../ui/card';
 import { feedbackBadge, feedbackRing } from './commandFeedback';
 
+/** Keys that move a range input: blocked on the arm slider. */
+const SLIDER_KEYS = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown']);
+
 export const ArmingModesWidget: React.FC = () => {
   // Pinned above a Cockpit tab's panes: the Takeoff checklist floats over the panes instead of pushing them down.
   const pinned = useInHeaderSlot();
@@ -339,7 +342,10 @@ export const ArmingModesWidget: React.FC = () => {
                 onPointerCancel={handleSliderRelease}
                 onMouseUp={handleSliderRelease}
                 onTouchEnd={handleSliderRelease}
-                onKeyDown={(e) => e.preventDefault()}
+                // The slide is the confirmation: keys can't move it (no one-key arming), but Tab still leaves.
+                onKeyDown={(e) => {
+                  if (SLIDER_KEYS.has(e.key)) e.preventDefault();
+                }}
                 className={`w-full ${pinned ? 'h-7' : 'h-8'} select-none appearance-none rounded-lg transition-all ${
                   !canCommand
                     ? 'cursor-not-allowed border border-zinc-800 bg-zinc-950/60 accent-zinc-600'
