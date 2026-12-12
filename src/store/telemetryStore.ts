@@ -2121,16 +2121,23 @@ export function sendTrackedCommand(
 ): Promise<CommandAckInfo> {
   return new Promise<CommandAckInfo>((resolve) => {
     let cmdId = 0;
+    let isCommand = false;
     if (packet.length >= 12 && packet[0] === 0xfd) {
       const payloadLen = packet[1];
       const msgId = packet[7] | (packet[8] << 8) | (packet[9] << 16);
       if (msgId === MAVLINK_MSG_ID.COMMAND_LONG || msgId === MAVLINK_MSG_ID.COMMAND_INT) {
+        isCommand = true;
         const b0 = payloadLen > 28 && packet.length > 38 ? packet[38] : 0;
         const b1 = payloadLen > 29 && packet.length > 39 ? packet[39] : 0;
         cmdId = b0 | (b1 << 8);
       }
     }
     const cmdName = getMavCmdName(cmdId);
+    // Only a COMMAND_LONG/INT gets an ACK to wait for (onSend below settles it): anything else would never resolve.
+    if (!isCommand) {
+      resolve({ command: 0, result: -2, resultText: 'NOT_A_COMMAND', time: Date.now() });
+      return;
+    }
 
     trackedSendMeta.set(packet, { label: meta?.label, targetKey: meta?.targetKey, resolve });
     let sent = false;
@@ -2394,18 +2401,19 @@ export async function setMissionCurrentWaypoint(seq: number, onAck?: (ack: Comma
   const pkt = encoder.createMissionSetCurrent(sysId, compId, seq);
   const sent = mavlinkConnection.send(pkt);
 
-  // Optimistically set current waypoint in store for responsive UI feedback
-  useTelemetryStore.setState((s) => ({
-    manualWaypointJump: { seq, time: Date.now() },
-    currentWaypointSeq: seq,
-    missionWaypoints: s.missionWaypoints.map((w) => ({
-      ...w,
-      current: w.seq === seq,
-    })),
-  }));
-
-  // Also send tracked MAV_CMD_DO_SET_MISSION_CURRENT (224) for command confirmation toast
   if (sent) {
+    // Optimistically set current waypoint in store for responsive UI feedback (only when it went out: no link, or a
+    // replay, and the vehicle's current waypoint is what it was)
+    useTelemetryStore.setState((s) => ({
+      manualWaypointJump: { seq, time: Date.now() },
+      currentWaypointSeq: seq,
+      missionWaypoints: s.missionWaypoints.map((w) => ({
+        ...w,
+        current: w.seq === seq,
+      })),
+    }));
+
+    // Also send tracked MAV_CMD_DO_SET_MISSION_CURRENT (224) for command confirmation toast
     const cmdPkt = encoder.createCommandLong(sysId, compId, MAV_CMD.DO_SET_MISSION_CURRENT, [seq, 0, 0, 0, 0, 0, 0]);
     sendTrackedCommand(cmdPkt, {
       label: `Nav to WP ${seq}`,
