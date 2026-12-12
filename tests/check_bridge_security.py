@@ -94,9 +94,10 @@ class Listener:
 class Caster:
     """A local NTRIP caster on port 2101: answers ICY 200 OK (or an endless header) and records what it is sent."""
 
-    def __init__(self, endless_header=False, close_after_ok=False):
+    def __init__(self, endless_header=False, close_after_ok=False, sourcetable=False):
         self.received = b""
         self.endless = endless_header
+        self.sourcetable = sourcetable
         self.close_after_ok = close_after_ok
         self.sock = socket.socket()
         self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
@@ -126,6 +127,10 @@ class Caster:
                     while not self.stop:
                         c.sendall(b"X-Pad: " + b"a" * 1000 + b"\r\n")
                         time.sleep(0.01)
+                elif self.sourcetable:
+                    # No such mountpoint: the caster lists the ones it has.
+                    c.sendall(b"SOURCETABLE 200 OK\r\nContent-Type: text/plain\r\n\r\nSTR;MP2;x\r\nENDSOURCETABLE\r\n")
+                    time.sleep(0.3)
                 elif self.close_after_ok:
                     c.sendall(b"ICY 200 OK\r\n\r\n" + b"\xd3\x00\x00")
                     time.sleep(0.3)
@@ -325,6 +330,21 @@ async def main(url):
             "an endless caster header is cut off with an error",
             bool(errs) and "header" in errs[0].get("message", ""),
             f"{errs[:1]} after {time.monotonic() - t0:.1f} s",
+        )
+
+    # 8b: a sourcetable (mistyped mountpoint) is a refusal, not a stream: the list is never sent on as RTCM
+    try:
+        caster = Caster(sourcetable=True)
+    except OSError:
+        caster = None
+    if caster:
+        replies = await ntrip_attempt(url, {"host": "127.0.0.1", "port": 2101, "mountpoint": "MPX"}, seconds=2)
+        caster.close()
+        check(
+            "a caster's SOURCETABLE answer is rejected, not streamed",
+            any(m.get("type") == "ntrip_error" for m in replies)
+            and not any(m.get("type") == "ntrip_data" or m.get("status") == "streaming" for m in replies),
+            str(replies[:2]),
         )
 
     # 9: the caster ends the stream: the app hears "disconnected" (the read loop used to cancel itself in
