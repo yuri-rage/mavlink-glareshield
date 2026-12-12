@@ -4,6 +4,11 @@ const SHELL_PREFIX = 'glareshield-shell-';
 const SHELL_CACHE = SHELL_PREFIX + BUILD_ID;
 const TILE_CACHE = 'glareshield-tiles-v1';
 const MAX_CACHED_TILES = 600;
+// A cached tile is served as it is, without the network, until it's this old; then it's served once more and fetched
+// again behind it. Imagery and streets change rarely, and every pan refetching what's on screen spent a cellular
+// link's data for nothing. When it was stored rides on the cached copy (a cross-origin Date header can't be read).
+const TILE_FRESH_MS = 7 * 24 * 60 * 60 * 1000;
+const TILE_STORED_AT = 'X-Glareshield-Stored-At';
 
 // The neural voice's runtime, which its library (@diffusionstudio/vits-web) fetches from CDNs at every start: the
 // phonemizer (jsDelivr, ~19 MB with its data) and the ONNX runtime's WebAssembly (cdnjs). Too big to precache for
@@ -118,23 +123,31 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Cache-first with background refresh for map tiles (offline field use)
+  // Map tiles: cache-first; a tile older than TILE_FRESH_MS is refreshed in the background (offline field use)
   if (isMapTileRequest(url)) {
     event.respondWith(
       caches.open(TILE_CACHE).then(async (cache) => {
         const cached = await cache.match(req);
+        const storedAt = Number(cached?.headers.get(TILE_STORED_AT)) || 0;
+        if (cached && Date.now() - storedAt < TILE_FRESH_MS) return cached;
         const networkFetch = fetch(req)
-          .then((res) => {
+          .then(async (res) => {
             // Only cache valid CORS / same-origin responses; never cache opaque responses
             // to avoid Chrome inflating quota to ~7MB per opaque tile.
             if (res && res.ok && res.type !== 'opaque') {
-              cache.put(req, res.clone()).then(() => queueTileTrim(cache));
+              const headers = new Headers(res.headers);
+              headers.set(TILE_STORED_AT, String(Date.now()));
+              const stored = new Response(await res.clone().blob(), { status: res.status, headers });
+              await cache.put(req, stored);
+              void queueTileTrim(cache);
             }
             return res;
           })
           // Offline with nothing cached: a network error, not undefined (which respondWith rejects as a TypeError).
           .catch(() => cached || Response.error());
-        return cached || networkFetch;
+        if (!cached) return networkFetch;
+        event.waitUntil(networkFetch); // the refresh finishes even if the page stops waiting
+        return cached;
       })
     );
     return;
