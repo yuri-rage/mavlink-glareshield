@@ -327,8 +327,12 @@ export const useConnectionStore = create<ConnectionState>((set, get) => ({
     mavlinkConnection.disconnect();
   },
 
+  // A new object only when a count moved: no link, no re-render of whatever shows them.
   updateStats: () => {
-    set({ stats: { ...mavlinkConnection.stats } });
+    const next = mavlinkConnection.stats;
+    const prev = get().stats;
+    if ((Object.keys(next) as (keyof ConnectionStats)[]).every((k) => next[k] === prev[k])) return;
+    set({ stats: { ...next } });
   },
 }));
 
