@@ -1,6 +1,6 @@
 // The service worker (public/sw.js), run in a sandbox with fake caches and network: the build's hashed bundles come
-// from the cache without waiting on the network, pages stay network-first, and a burst of map tiles leaves the tile
-// cache at its limit.
+// from the cache without waiting on the network, pages stay network-first, map tiles are cache-first (refreshed past a
+// week), and a burst of map tiles leaves the tile cache at its limit.
 import fs from 'node:fs';
 import vm from 'node:vm';
 
@@ -13,9 +13,20 @@ const check = (name: string, ok: boolean, detail = '') => {
 class FakeResponse {
   ok = true;
   type = 'basic';
-  constructor(public body: string) {}
+  headers: Headers;
+  status: number;
+  constructor(
+    public body: string,
+    init: { status?: number; headers?: Headers } = {}
+  ) {
+    this.headers = new Headers(init.headers);
+    this.status = init.status ?? 200;
+  }
   clone() {
-    return new FakeResponse(this.body);
+    return new FakeResponse(this.body, { status: this.status, headers: this.headers });
+  }
+  async blob() {
+    return this.body;
   }
   static error() {
     return new FakeResponse('ERROR');
@@ -77,6 +88,7 @@ vm.runInNewContext(fs.readFileSync('public/sw.js', 'utf8'), {
   caches,
   fetch: fetchFn,
   Response: FakeResponse,
+  Headers,
   URL,
   console,
   setTimeout,
@@ -84,7 +96,11 @@ vm.runInNewContext(fs.readFileSync('public/sw.js', 'utf8'), {
 
 const get = async (url: string, mode = 'no-cors') => {
   let p: Promise<FakeResponse> | undefined;
-  handlers.fetch({ request: { url, method: 'GET', mode }, respondWith: (r: Promise<FakeResponse>) => (p = r) });
+  handlers.fetch({
+    request: { url, method: 'GET', mode },
+    respondWith: (r: Promise<FakeResponse>) => (p = r),
+    waitUntil: () => {},
+  });
   return p ? await p : undefined;
 };
 const shell = async () => (await caches.open('glareshield-shell-__BUILD_ID__')) as FakeCache;
@@ -120,6 +136,31 @@ await Promise.all(Array.from({ length: 700 }, (_, i) => get(`https://a.tile.open
 for (let i = 0; i < 300; i++) await new Promise((r2) => setTimeout(r2, 5));
 const tiles = (await caches.open('glareshield-tiles-v1')) as FakeCache;
 check('700 tiles in a burst: the tile cache ends at 600', tiles.entries.size === 600, `${tiles.entries.size}`);
+
+// Map tiles are cache-first: a fresh one needs no request (a pan over cached tiles spends no data); one past a week
+// is served from the cache and fetched again behind it; one cached before the stamp existed counts as old.
+const TILE = 'https://server.arcgisonline.com/tile/15/1/1';
+online = true;
+r = await get(TILE, 'cors');
+await new Promise((r2) => setTimeout(r2, 20));
+const stored = tiles.entries.get(TILE);
+check('a tile: kept with when it was stored', Number(stored?.headers.get('X-Glareshield-Stored-At')) > 0);
+fetches = [];
+r = await get(TILE, 'cors');
+check('a fresh cached tile: no request', fetches.length === 0 && r?.body === `net:${TILE}`, fetches.join(','));
+tiles.entries.set(TILE, new FakeResponse('old tile', { headers: new Headers({ 'X-Glareshield-Stored-At': '1' }) }));
+r = await get(TILE, 'cors');
+check('a week-old tile: served from the cache', r?.body === 'old tile');
+await new Promise((r2) => setTimeout(r2, 20));
+check(
+  '...and refreshed behind it',
+  fetches.length === 1 && tiles.entries.get(TILE)?.body === `net:${TILE}`,
+  `${fetches.length} ${tiles.entries.get(TILE)?.body}`
+);
+tiles.entries.set(TILE, new FakeResponse('unstamped tile'));
+fetches = [];
+r = await get(TILE, 'cors');
+check('a tile cached before the stamp: served, and refreshed', r?.body === 'unstamped tile' && fetches.length === 1);
 
 console.log(
   failures.length ? `\n${failures.length} service-worker check(s) FAILED` : '\nAll service-worker checks PASSED'
