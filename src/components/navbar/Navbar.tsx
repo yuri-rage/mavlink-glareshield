@@ -405,13 +405,11 @@ export const Navbar: React.FC = () => {
 
   const openConnectModal = (tab: SettingsTab = 'link') => {
     setSettingsTab(tab);
-    mavlinkConnection.pauseReconnect();
     setIsConnectModalOpen(true);
   };
 
   const handleCloseConnectModal = () => {
     setIsConnectModalOpen(false);
-    mavlinkConnection.resumeReconnect();
   };
 
   const vehicleCategory = getVehicleCategory(heartbeat.type);
