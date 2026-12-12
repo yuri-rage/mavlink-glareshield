@@ -31,6 +31,7 @@ export const TitleBar: React.FC = () => {
   const [shown, setShown] = useState(true);
   const [maximized, setMaximized] = useState(false);
   const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const barRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!win?.frameless) return;
@@ -42,6 +43,8 @@ export const TitleBar: React.FC = () => {
       if (hideTimer.current) return;
       hideTimer.current = setTimeout(() => {
         hideTimer.current = null;
+        // Not from under keyboard focus (the startup timer, or the pointer straying below): blur takes it away.
+        if (barRef.current?.contains(document.activeElement)) return;
         setShown(false);
       }, ms);
     };
@@ -84,6 +87,7 @@ export const TitleBar: React.FC = () => {
   return (
     <div
       className={`fixed inset-x-0 top-0 z-[1000] flex h-8 select-none items-center border-b border-zinc-700/70 bg-zinc-900 shadow-lg shadow-black/40 transition-transform duration-150 ease-out ${shown ? 'translate-y-0' : '-translate-y-full'}`}
+      ref={barRef}
       style={drag}
       // Keyboard focus on a control brings the bar down too (it's out of sight otherwise), and focus moving on to the
       // page takes it away again (not the window losing focus: the pointer may still be on the bar). The controls stay
