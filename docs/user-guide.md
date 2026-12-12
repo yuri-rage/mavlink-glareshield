@@ -224,6 +224,10 @@ token).
 
 Every command shows its result (accepted, refused and why, or no answer).
 
+Closing or reloading the app while the vehicle is armed, or while a mission is uploading, asks first: leaving drops the
+link, and the vehicle carries on under its own failsafe settings. The browser shows its usual "Leave site?" prompt; the
+desktop app names the reason (see [the desktop app](desktop-app.md#closing)). It only asks; leaving is your call.
+
 ### Guided actions on the map
 
 - **Fly here**: right-click the map (long-press on a touch screen), or use the map header's **Fly to** button (a pin)
@@ -295,7 +299,8 @@ close to it. Pointing at the profile marks the spot on the map, and pointing at 
 
 **Undo** and **Redo** cover every edit. **Upload** sends the draft and reads it back to confirm what the vehicle holds;
 you can save the draft to a file at any time. If the vehicle's mission changes while you have unsaved edits, you're told
-rather than having your draft replaced.
+rather than having your draft replaced. Closing or reloading the app with unsaved edits asks first (a mission draft is
+saved on this device and reopens next time).
 
 **Clear** (beside the "Vehicle's …" button) empties the mission, rally points or fence being edited, after asking
 ("Clear?"). It changes only the draft: **Undo** brings it back, and the vehicle keeps its own until you upload.
@@ -331,6 +336,11 @@ the strip says so and has a **Download** button; it says when the vehicle has no
 - **Stored**: every kept, downloaded and imported area, with its size, to delete when no longer needed.
 
 Stored tiles are kept in this browser and used whenever the network can't supply them.
+
+Apart from those, the app keeps the map tiles you've viewed most recently (about 600). A kept tile is shown without
+asking the network for a week, so panning back over an area costs no data on a cellular link; after that it's shown
+once more and fetched again in the background, so a change on the tile server can take a week to appear. To keep an
+area for good, use **Offline maps…**.
 
 ---
 
