@@ -384,7 +384,8 @@ function setupBridge(win: BrowserWindow) {
     return status();
   });
   void reapply();
-  app.on('before-quit', () => void server.stop());
+  // will-quit, not before-quit: a quit can still be called off while a window asks (leave reasons, setupWindow).
+  app.on('will-quit', () => void server.stop());
 }
 
 // ---- NTRIP (the caster reached from here, no bridge) -------------------------------------------------------------
@@ -663,29 +664,76 @@ function setupWindow(win: BrowserWindow) {
     if (fromWin(e) && typeof on === 'boolean') settings().set({ frameless: on });
   });
   if (frameless(win)) watchTopEdge(win);
-  // Closing or reloading while something is at stake (src/lib/leaveGuard.ts): the page holds it with beforeunload,
-  // which Electron would honor silently (the window just doesn't close). Ask, naming why, and go if told to.
+  // Closing or reloading while something is at stake (src/lib/leaveGuard.ts): the page sends why, and the question
+  // is asked here, without blocking. Every link runs in this process: a synchronous dialog (or the page's
+  // beforeunload, which needs one) would stop telemetry, the bridge and the page's heartbeats to the vehicle while
+  // the operator reads it.
   let leaveReasons: string[] = [];
+  let asking = false;
+  let leaving = false; // told to go: the close (or quit) that follows isn't asked again
+  let quitting = false; // the close is part of a quit (Ctrl+Q, restart, update): go on with that
   ipcMain.on('window:leave-reasons', (e, reasons: unknown) => {
     if (fromWin(e) && Array.isArray(reasons)) leaveReasons = reasons.filter((r) => typeof r === 'string').slice(0, 8);
   });
-  win.webContents.on('will-prevent-unload', (e) => {
-    const choice = dialog.showMessageBoxSync(win, {
-      type: 'warning',
-      title: 'Glareshield',
-      message: 'Close or reload Glareshield anyway?',
-      detail: leaveReasons.length ? leaveReasons.join('\n\n') : 'Something in progress would be lost.',
-      buttons: ['Stay', 'Continue'],
-      defaultId: 0,
-      cancelId: 0,
-      noLink: true,
+  // A page that reloads says again what it holds.
+  win.webContents.on('did-start-navigation', (details: { isMainFrame?: boolean; isSameDocument?: boolean }) => {
+    if (details?.isMainFrame !== false && !details?.isSameDocument) leaveReasons = [];
+  });
+  const ask = async (what: 'close' | 'reload'): Promise<boolean> => {
+    asking = true;
+    try {
+      const { response } = await dialog.showMessageBox(win, {
+        type: 'warning',
+        title: 'Glareshield',
+        message: what === 'close' ? 'Close Glareshield anyway?' : 'Reload Glareshield anyway?',
+        detail: leaveReasons.join('\n\n'),
+        buttons: ['Stay', what === 'close' ? 'Close' : 'Reload'],
+        defaultId: 0,
+        cancelId: 0,
+        noLink: true,
+      });
+      return response === 1;
+    } finally {
+      asking = false;
+    }
+  };
+  app.on('before-quit', () => {
+    quitting = true;
+  });
+  win.on('close', (e) => {
+    if (leaving || !leaveReasons.length || win.isDestroyed()) return;
+    e.preventDefault();
+    const quit = quitting;
+    quitting = false; // stopped here: a later close is a close, unless it's another quit
+    if (asking) return;
+    void ask('close').then((go) => {
+      if (!go || win.isDestroyed()) return;
+      leaving = true;
+      if (quit) app.quit();
+      else win.close();
     });
-    if (choice === 1) e.preventDefault(); // overrule the page's beforeunload: the close (or reload) goes ahead
+  });
+  // Reload keys (the default menu's, which this event comes before): asked the same way.
+  win.webContents.on('before-input-event', (e, input) => {
+    if (input.type !== 'keyDown' || !leaveReasons.length) return;
+    const key = input.key.toLowerCase();
+    const reload = key === 'f5' || ((input.control || input.meta) && key === 'r');
+    if (!reload) return;
+    e.preventDefault();
+    if (asking) return;
+    void ask('reload').then((go) => {
+      if (go && !win.isDestroyed()) win.webContents.reload();
+    });
   });
   ipcMain.on('app:relaunch', (e) => {
-    if (!fromWin(e)) return;
-    app.relaunch();
-    app.quit();
+    if (!fromWin(e) || asking) return;
+    // Asked before app.relaunch(): once called, any later quit would restart, even after Stay.
+    void (leaveReasons.length ? ask('close') : Promise.resolve(true)).then((go) => {
+      if (!go) return;
+      leaving = true;
+      app.relaunch();
+      app.quit();
+    });
   });
 }
 

@@ -1,7 +1,8 @@
 // Closing or reloading the page while something is at stake (the vehicle armed, a mission upload, unsaved plan
 // edits) asks first. Each holder says why; while any reason is held the page answers beforeunload, so a browser shows
-// its own "Leave site?" prompt. The desktop app shows its own dialog instead, listing the reasons (desktop/main.ts,
-// will-prevent-unload): Electron cancels a close that beforeunload holds without asking anyone.
+// its own "Leave site?" prompt. The desktop app takes the reasons instead and asks itself, naming them, before its
+// window closes or reloads (desktop/main.ts): Electron cancels a close that beforeunload holds without asking
+// anyone, and answering that needs a dialog that blocks the process every link runs in.
 //
 // It asks, never refuses: leaving is the operator's call.
 
@@ -17,9 +18,14 @@ function onBeforeUnload(e: BeforeUnloadEvent) {
 
 function update() {
   if (typeof window === 'undefined') return;
+  const desktop = desktopApi();
+  // The desktop app asks itself (it knows the reasons); beforeunload there would need a dialog that blocks its links.
+  if (desktop?.window.setLeaveReasons) {
+    desktop.window.setLeaveReasons([...new Set(reasons.values())]);
+    return;
+  }
   window.removeEventListener('beforeunload', onBeforeUnload);
   if (reasons.size) window.addEventListener('beforeunload', onBeforeUnload);
-  desktopApi()?.window.setLeaveReasons?.([...new Set(reasons.values())]);
 }
 
 /** Ask before the page closes or reloads, for this reason (one line, shown in the desktop app's dialog). */
