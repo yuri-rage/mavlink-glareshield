@@ -23,6 +23,7 @@ import {
   X,
   XCircle,
 } from 'lucide-react';
+import { useShallow } from 'zustand/react/shallow';
 
 import { displayAltitudeM } from '../../lib/displayAltitude';
 import { getLinkStats, type LinkStats } from '../../lib/messageCache';
@@ -256,8 +257,33 @@ const HomePill: React.FC<{ active: boolean }> = ({ active }) => {
   );
 };
 
+/** The link's packet rate, beside the connection pill: on its own so the stats tick re-renders only this. */
+const LinkRate: React.FC = () => {
+  const packetsPerSecond = useConnectionStore((s) => s.stats.packetsPerSecond);
+  const bytesReceived = useConnectionStore((s) => s.stats.bytesReceived);
+  return (
+    <div
+      className="hidden h-7 items-center gap-1.5 rounded-lg border border-zinc-800 bg-zinc-900/60 px-2.5 font-mono text-xs font-medium text-zinc-400 lg:flex"
+      title={`Telemetry Link: ${packetsPerSecond} packets/sec, ${(bytesReceived / 1024).toFixed(1)} KB received total`}
+    >
+      <Activity className="h-3.5 w-3.5 shrink-0 text-sky-400" />
+      <span>{packetsPerSecond} pkt/s</span>
+    </div>
+  );
+};
+
 export const Navbar: React.FC = () => {
-  const { url, linkKind, serialBaud, status, stats, connect, errorMessage } = useConnectionStore();
+  // Not the stats: they change every second while connected (LinkRate shows them, re-rendering only itself).
+  const { url, linkKind, serialBaud, status, connect, errorMessage } = useConnectionStore(
+    useShallow((s) => ({
+      url: s.url,
+      linkKind: s.linkKind,
+      serialBaud: s.serialBaud,
+      status: s.status,
+      connect: s.connect,
+      errorMessage: s.errorMessage,
+    }))
+  );
   const heartbeat = useTelemetryStore((state) => state.heartbeat);
   // Landed and VTOL state (EXTENDED_SYS_STATE), for the arm menu. Copter and Plane send it; Rover doesn't.
   const extendedState = useTelemetryStore((state) => state.extendedState);
@@ -874,15 +900,7 @@ export const Navbar: React.FC = () => {
           {/* Right: Telemetry Rate, Theme, Settings Gear & Connection Status */}
           <div className="ml-auto flex shrink-0 items-center justify-end gap-1.5 sm:gap-2">
             {/* Link Rate Stats (Adjacent to Connection Button) */}
-            {status === 'connected' && (
-              <div
-                className="hidden h-7 items-center gap-1.5 rounded-lg border border-zinc-800 bg-zinc-900/60 px-2.5 font-mono text-xs font-medium text-zinc-400 lg:flex"
-                title={`Telemetry Link: ${stats.packetsPerSecond} packets/sec, ${(stats.bytesReceived / 1024).toFixed(1)} KB received total`}
-              >
-                <Activity className="h-3.5 w-3.5 shrink-0 text-sky-400" />
-                <span>{stats.packetsPerSecond} pkt/s</span>
-              </div>
-            )}
+            {status === 'connected' && <LinkRate />}
 
             <TlogIndicator onClick={() => openConnectModal('data')} />
 
