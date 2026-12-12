@@ -171,7 +171,11 @@ self.addEventListener('fetch', (event) => {
         // Offline: the cached copy, or for a page load the app shell. A missing script, style or data file stays a
         // network error; answering it with index.html (status 200) made the failure look like a parse error.
         .catch(() =>
-          caches.match(req).then((c) => c || (req.mode === 'navigate' ? caches.match('/index.html') : Response.error()))
+          caches
+            .match(req)
+            .then((c) => c || (req.mode === 'navigate' ? caches.match('/index.html') : undefined))
+            // Nothing cached (a partial install): a network error, not undefined (respondWith rejects that).
+            .then((c) => c || Response.error())
         )
     );
   }
