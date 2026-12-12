@@ -11,6 +11,7 @@ import { isDesktop } from './desktop/api';
 import { useAudioAlertListener } from './lib/audioAlerts';
 import { acceptPairingLink } from './lib/pairing';
 import { useRebindStore } from './lib/tileRebind';
+import { useLeaveGuards } from './lib/useLeaveGuards';
 import { useProfileAutoSwitch } from './lib/useProfileAutoSwitch';
 import { askConfirm } from './store/confirmStore';
 import { useConnectionStore } from './store/connectionStore';
@@ -58,6 +59,8 @@ export const App: React.FC = () => {
   const isProfileModalOpen = useProfileUi((s) => s.managerOpen);
   // A profile linked to the selected vehicle is switched to when that vehicle changes.
   useProfileAutoSwitch();
+  // Closing or reloading while armed, or mid-upload, asks first.
+  useLeaveGuards();
   const rebindEditing = useRebindStore((s) => s.editing !== null);
   const tileMenuOpen = useRebindStore((s) => s.menu !== null);
   // The tile menu and the rebind dialog can open the full widget editor.

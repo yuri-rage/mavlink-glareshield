@@ -100,6 +100,8 @@ export interface DesktopWindowApi {
    * system keeps a resize border there and the page gets no pointer events).
    */
   onPointerAtTop(listener: () => void): Unsubscribe;
+  /** Why closing or reloading should ask first (src/lib/leaveGuard.ts); empty when nothing is at stake. */
+  setLeaveReasons?(reasons: string[]): void;
 }
 
 /** The desktop app as a bridge for phones and tablets (desktop/bridgeServer.ts). */

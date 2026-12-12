@@ -38,6 +38,7 @@ contextBridge.exposeInMainWorld('glareshieldDesktop', {
     isMaximized: () => ipcRenderer.invoke('window:is-maximized'),
     onMaximized: (listener: Listener<[boolean]>) => on('window:maximized', listener),
     onPointerAtTop: (listener: Listener<[]>) => on('window:pointer-at-top', listener),
+    setLeaveReasons: (reasons: string[]) => ipcRenderer.send('window:leave-reasons', reasons),
   },
   bridge: {
     status: () => ipcRenderer.invoke('bridge:status'),

@@ -20,6 +20,7 @@ import {
 
 import { displayAltitudeM } from '../../lib/displayAltitude';
 import { lengthUnit, useLengthUnit } from '../../lib/inputUnits';
+import { holdLeave } from '../../lib/leaveGuard';
 import { effectiveSubdomains, IMPORT_HOST } from '../../lib/offlineTiles';
 import { escapeHtml } from '../../mavlink/adsb';
 import { mavlinkConnection } from '../../mavlink/connection';
@@ -1617,12 +1618,7 @@ export const MapWidget: React.FC<MapWidgetProps> = ({ colSpan = 6 }) => {
   // Closing the tab with unsaved changes: the draft is kept in this browser, but say so.
   useEffect(() => {
     if (!planDirty) return;
-    const onBeforeUnload = (e: BeforeUnloadEvent) => {
-      e.preventDefault();
-      e.returnValue = '';
-    };
-    window.addEventListener('beforeunload', onBeforeUnload);
-    return () => window.removeEventListener('beforeunload', onBeforeUnload);
+    return holdLeave('The mission plan has unsaved changes (the draft is kept on this computer).');
   }, [planDirty]);
 
   // Planning keys, ignored while typing in a field: Escape cancels a fence polygon being drawn, then leaves the Place

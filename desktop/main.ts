@@ -15,7 +15,7 @@ import net from 'node:net';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-import { app, BrowserWindow, net as electronNet, ipcMain, protocol, screen, session, shell } from 'electron';
+import { app, BrowserWindow, dialog, net as electronNet, ipcMain, protocol, screen, session, shell } from 'electron';
 import type { AppUpdater, ProgressInfo, UpdateInfo } from 'electron-updater';
 
 import { ensureCert, lanAddresses } from './bridgeCert';
@@ -663,6 +663,25 @@ function setupWindow(win: BrowserWindow) {
     if (fromWin(e) && typeof on === 'boolean') settings().set({ frameless: on });
   });
   if (frameless(win)) watchTopEdge(win);
+  // Closing or reloading while something is at stake (src/lib/leaveGuard.ts): the page holds it with beforeunload,
+  // which Electron would honor silently (the window just doesn't close). Ask, naming why, and go if told to.
+  let leaveReasons: string[] = [];
+  ipcMain.on('window:leave-reasons', (e, reasons: unknown) => {
+    if (fromWin(e) && Array.isArray(reasons)) leaveReasons = reasons.filter((r) => typeof r === 'string').slice(0, 8);
+  });
+  win.webContents.on('will-prevent-unload', (e) => {
+    const choice = dialog.showMessageBoxSync(win, {
+      type: 'warning',
+      title: 'Glareshield',
+      message: 'Close or reload Glareshield anyway?',
+      detail: leaveReasons.length ? leaveReasons.join('\n\n') : 'Something in progress would be lost.',
+      buttons: ['Stay', 'Continue'],
+      defaultId: 0,
+      cancelId: 0,
+      noLink: true,
+    });
+    if (choice === 1) e.preventDefault(); // overrule the page's beforeunload: the close (or reload) goes ahead
+  });
   ipcMain.on('app:relaunch', (e) => {
     if (!fromWin(e)) return;
     app.relaunch();
