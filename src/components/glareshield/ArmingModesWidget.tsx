@@ -273,9 +273,7 @@ export const ArmingModesWidget: React.FC = () => {
     isVehicleConnected &&
     (category === 'plane'
       ? heartbeat.customMode === PLANE_MODE.LOITER || heartbeat.customMode === PLANE_MODE.QLOITER
-      : isBoat
-        ? heartbeat.customMode === 5
-        : heartbeat.customMode === 5);
+      : heartbeat.customMode === 5);
   const isAcroActive = isVehicleConnected && heartbeat.customMode === 1;
   const isAutoActive = isVehicleConnected && heartbeat.customMode === autoModeNum;
   const isRtlActive =
