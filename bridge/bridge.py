@@ -471,9 +471,6 @@ class BridgeServer:
                 json.dumps({"type": "ntrip_error", "message": "Invalid NTRIP host, port or mountpoint"})
             )
             return
-        if not host or not mountpoint:
-            await websocket.send(json.dumps({"type": "ntrip_error", "message": "Missing host or mountpoint"}))
-            return
 
         auth_header = ""
         if username or password:
@@ -525,7 +522,9 @@ class BridgeServer:
                 if split_at != -1:
                     header_parsed = True
                     header_str = bytes(resp_buf[:split_at]).decode("latin1", errors="replace")
-                    if "200 OK" not in header_str:
+                    # A stream is "ICY 200 OK" or "HTTP/1.x 200": a caster without the mountpoint answers
+                    # "SOURCETABLE 200 OK" with its list of mountpoints, which is not RTCM (desktop/ntripClient.ts).
+                    if not re.match(r"(ICY|HTTP/1\.[01]) 200\b", header_str):
                         writer.close()
                         await writer.wait_closed()
                         session.ntrip_writer = None

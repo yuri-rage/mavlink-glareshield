@@ -187,7 +187,8 @@ function ntripProxyPlugin() {
               headerParsed = true;
               const headerStr = headerBuf.slice(0, splitAt).toString('utf-8');
 
-              if (!headerStr.includes('200 OK')) {
+              // "ICY 200 OK" or "HTTP/1.x 200" only: "SOURCETABLE 200 OK" (no such mountpoint) is a list, not RTCM.
+              if (!/^(ICY|HTTP\/1\.[01]) 200\b/.test(headerStr)) {
                 res.writeHead(401, {
                   'Access-Control-Allow-Origin': corsOrigin,
                   'Content-Type': 'text/plain',
