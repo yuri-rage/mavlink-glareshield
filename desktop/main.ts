@@ -833,6 +833,22 @@ function createWindow() {
   return win;
 }
 
+/**
+ * A termination signal (logout, shutdown, a process manager, Ctrl+C in a terminal) ends the app without the close
+ * question: it comes from the system or a script, not from someone at the window to answer it, and Electron would
+ * otherwise turn it into a quit that waits on the dialog. destroy() skips the close event; the window's 'closed'
+ * still closes the links, and the last window going quits (the bridge stops on will-quit). Called once ready:
+ * Chromium installs its own handlers for these signals during startup, and the last one installed gets the signal.
+ */
+function quitOnSignals() {
+  for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP'] as const) {
+    process.on(signal, () => {
+      for (const w of BrowserWindow.getAllWindows()) w.destroy();
+      app.quit();
+    });
+  }
+}
+
 // One window: a second launch focuses the first (two would fight over the UDP port).
 if (!app.requestSingleInstanceLock()) {
   app.quit();
@@ -848,6 +864,7 @@ if (!app.requestSingleInstanceLock()) {
   // ID, which the installer gives the shortcut (electron-builder.yml appId); without it the two don't match.
   if (process.platform === 'win32') app.setAppUserModelId('com.yurirage.glareshield');
   void app.whenReady().then(() => {
+    quitOnSignals();
     integrateAppImage();
     serveApp();
     // One policy for permission requests and checks: the app's own page gets the permissions it uses, nothing else
