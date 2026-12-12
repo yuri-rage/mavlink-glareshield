@@ -3,7 +3,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Pause, Play } from 'lucide-react';
 
 import { niceStep, niceTicks, stepDecimals } from '../../../lib/gaugeGeometry';
-import type { SampleRing } from '../../../lib/valueSampler';
+import type { SampleRing } from '../../../lib/sampleRing';
 import type { WidgetChartConfig } from '../../../types/widget';
 import { useChromeColors, useElementSize } from './palette';
 

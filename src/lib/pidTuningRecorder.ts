@@ -6,7 +6,7 @@
 // stream (link loss, GCS_PID_MASK cleared) leaves a gap rather than a straight line across it.
 
 import { PID_TUNING_FIELDS, type PidTuningField } from '../mavlink/pidTuning';
-import { SampleRing } from './valueSampler';
+import { SampleRing } from './sampleRing';
 
 /** Five minutes (the longest chart window) at up to 25 Hz per axis. */
 export const PID_HISTORY_MS = 5 * 60 * 1000;
