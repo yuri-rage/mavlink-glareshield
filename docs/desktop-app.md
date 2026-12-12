@@ -78,6 +78,13 @@ move or resize) with the window's minimize, maximize and close, and you can drag
 the pointer moves below it. The change applies when the app restarts (**Restart now**, which waits while the vehicle is
 armed).
 
+## Closing
+
+Closing the window, quitting (**Ctrl+Q**), reloading (**Ctrl+R**, **F5**) or restarting while the vehicle is armed, a
+mission is uploading, or the mission plan has unsaved edits asks first, naming the reason. **Stay** keeps everything
+running: the link, the bridge and the heartbeats the vehicle watches for its GCS failsafe carry on while the question is
+open. On Linux, a logout, a shutdown or a `kill` from a script ends the app without asking.
+
 ## Updates
 
 The app checks for a newer release when it starts and downloads it in the background. When it's ready, an **Update**
