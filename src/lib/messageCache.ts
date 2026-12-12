@@ -236,7 +236,16 @@ export function getObservedCatalog(): Record<string, string[]> {
  * Everything received dropped. `keepLinkHistory`: the two-minute link-quality history stays (a dropped link coming
  * back: its dropout is what the chart is for).
  */
+const resetListeners = new Set<(opts: { keepLinkHistory?: boolean }) => void>();
+
+/** Called on every resetMessageCache (another vehicle, a replay, a new connection); returns the unsubscribe. */
+export function onMessageCacheReset(listener: (opts: { keepLinkHistory?: boolean }) => void): () => void {
+  resetListeners.add(listener);
+  return () => resetListeners.delete(listener);
+}
+
 export function resetMessageCache(opts: { keepLinkHistory?: boolean } = {}): void {
+  for (const listener of resetListeners) listener(opts);
   latest.clear();
   lastSeen.clear();
   vehicleSystemId = undefined;

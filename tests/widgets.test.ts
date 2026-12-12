@@ -11,7 +11,8 @@ export {};
 const geo = await import('../src/lib/gaugeGeometry.ts');
 const values = await import('../src/lib/widgetValues.ts');
 const cache = await import('../src/lib/messageCache.ts');
-const { valueSampler, SampleRing } = await import('../src/lib/valueSampler.ts');
+const { valueSampler } = await import('../src/lib/valueSampler.ts');
+const { SampleRing } = await import('../src/lib/sampleRing.ts');
 const { computeYRange } = await import('../src/components/widgets/custom/TimeSeriesChart.tsx');
 const { describeAck } = await import('../src/components/widgets/custom/panelModel.ts');
 const { sanitizeWidgetDefinition, cleanBinding } = await import('../src/lib/widgetValidation.ts');
@@ -1401,5 +1402,22 @@ check(
   );
 }
 
+// Last: resetting the message cache drops what the checks above recorded.
+{
+  valueSampler.reset();
+  valueSampler.setStateGetter(() => ({ vfr: { test_only: 5 } }));
+  const h = valueSampler.acquire({ messageName: 'VFR_HUD', fieldName: 'test_only' });
+  valueSampler.sampleNow(Date.now());
+  valueSampler.sampleNow(Date.now() + 100);
+  cache.resetMessageCache({ keepLinkHistory: true });
+  check('valueSampler: a link that came back by itself keeps the history', h.ring.length === 2);
+  cache.resetMessageCache(); // another vehicle, a replay, a new connection
+  check(
+    'valueSampler: the history starts over with the values (no line joining two vehicles or logs)',
+    h.ring.length === 0 && valueSampler.refCount(h.key) === 1
+  );
+  h.release();
+  valueSampler.reset();
+}
 console.log(failures.length ? `\n${failures.length} widget check(s) FAILED` : '\nAll widget checks PASSED');
 process.exit(failures.length ? 1 : 0);
